@@ -1,5 +1,5 @@
 import type { Point2 } from '../lib/geometry';
-import type { Language } from '../lib/types';
+import type { BoardLayerVisibility, Language } from '../lib/types';
 import type { BoardTheme } from './board-palette';
 import type { BoardScene } from './board-scene';
 import type { BoardPane } from './board-view';
@@ -53,6 +53,10 @@ export interface BoardRenderState {
   readonly cursor: Point2 | null;
   /** Progress of the selection marker animation, 0 to 1 (1: settled). */
   readonly selectionPulse: number;
+  /** Component, copper-layer and silkscreen visibility; absent means everything is visible. */
+  readonly layerVisibility?: BoardLayerVisibility;
+  /** A pan or zoom gesture is in progress: large boards may skip expensive detail until it settles. */
+  readonly interacting?: boolean;
 }
 
 export interface CanvasSize { readonly width: number; readonly height: number; readonly dpr: number }

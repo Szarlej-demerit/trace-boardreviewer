@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { Board, BoardComponent, BoardPin, CanvasStatus, Language, ViewCommand, ViewSide } from '../lib/types';
+import type { Board, BoardComponent, BoardLayerVisibility, BoardPin, CanvasStatus, Language, ViewCommand, ViewSide } from '../lib/types';
 import { createTranslator } from '../lib/i18n';
 import { boundsCenter, clamp, distance, expandBounds, fitView, panBy, zoomAt } from '../lib/geometry';
 import type { Point2, ViewTransform } from '../lib/geometry';
@@ -32,6 +32,7 @@ export interface BoardCanvasProps {
   selectedNet: string | null;
   showLabels: boolean;
   showConnections: boolean;
+  layerVisibility?: BoardLayerVisibility;
   measureMode: boolean;
   /** `automatic` = issued by the shell on its own (initial fit after a load): applied, but it is not a user change and is never persisted. */
   viewCommand: (ViewCommand & { automatic?: boolean }) | null;
@@ -104,6 +105,8 @@ function BoardCanvas(props: BoardCanvasProps) {
   const lastCameraRef = useRef<BoardCamera | null>(null);
   const targetViewRef = useRef<ViewTransform | null>(null);
   const recoveryRef = useRef<CanvasRecovery | null>(null);
+  const wheelInteractingRef = useRef(false);
+  const wheelIdleTimerRef = useRef<number | null>(null);
   const [hover, setHover] = useState<HoverTarget | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -238,6 +241,8 @@ function BoardCanvas(props: BoardCanvasProps) {
       measurement: measurementRef.current,
       cursor: cursorRef.current,
       selectionPulse,
+      layerVisibility: current.layerVisibility,
+      interacting: dragRef.current !== null || wheelInteractingRef.current,
     };
     const list = panes();
     if (baseDirtyRef.current) {
@@ -341,7 +346,7 @@ function BoardCanvas(props: BoardCanvasProps) {
     requestOverlay(); reportStatus(true);
   }, [props.measureMode, requestOverlay, reportStatus]);
 
-  useEffect(() => { requestDraw(); }, [props.showLabels, props.showConnections, props.theme, props.motion, props.layers, requestDraw]);
+  useEffect(() => { requestDraw(); }, [props.showLabels, props.showConnections, props.layerVisibility, props.theme, props.motion, props.layers, requestDraw]);
   // A language change only needs the localized measurement label repainted: overlay only, no camera or base redraw.
   useEffect(() => { requestOverlay(); }, [props.language, requestOverlay]);
 
@@ -414,15 +419,26 @@ function BoardCanvas(props: BoardCanvasProps) {
       const local = { x: anchor.x - pane.rect.x, y: anchor.y - pane.rect.y };
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? pane.rect.height : 1);
       const view = pane.view;
+      wheelInteractingRef.current = true;
+      if (wheelIdleTimerRef.current !== null) window.clearTimeout(wheelIdleTimerRef.current);
+      wheelIdleTimerRef.current = window.setTimeout(() => {
+        wheelIdleTimerRef.current = null;
+        wheelInteractingRef.current = false;
+        requestDraw();
+      }, 160);
       moveView(zoomAt(view, local, view.scale * Math.exp(-clamp(delta, -350, 350) * 0.0016), pane.rect.width, pane.rect.height));
       cursorRef.current = canvasToBoard(inputPane(anchor), anchor);
       reportStatus(true);
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', onWheel);
+    return () => {
+      canvas.removeEventListener('wheel', onWheel);
+      if (wheelIdleTimerRef.current !== null) { window.clearTimeout(wheelIdleTimerRef.current); wheelIdleTimerRef.current = null; }
+      wheelInteractingRef.current = false;
+    };
     // inputPane reads refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moveView, reportStatus]);
+  }, [moveView, reportStatus, requestDraw]);
 
   // W-fix2-portable-02: a lost 2D context (GPU process killed/reset) comes back with a cleared bitmap and nothing else repaints an idle canvas.
   useEffect(() => {
@@ -527,10 +543,12 @@ function BoardCanvas(props: BoardCanvasProps) {
         else props.onSelectComponent(target?.component.id ?? null);
       }
     }
+    // Redraw the settled frame (labels return after a large-board drag).
+    requestDraw();
     reportStatus(true);
   };
 
-  const cancelPointer = () => { dragRef.current = null; setDragging(false); };
+  const cancelPointer = () => { dragRef.current = null; setDragging(false); requestDraw(); };
   const palette = BOARD_PALETTES[props.theme];
   const t = createTranslator(props.language); // Cached per language: a stable function, no memo or effect depends on it.
 
@@ -541,7 +559,7 @@ function BoardCanvas(props: BoardCanvasProps) {
         className="board-canvas"
         role="application"
         tabIndex={0}
-        aria-label={t(props.side === 'top' ? (props.measureMode ? 'canvas.ariaTopMeasure' : 'canvas.ariaTopSelect') : (props.measureMode ? 'canvas.ariaBottomMeasure' : 'canvas.ariaBottomSelect'))}
+        aria-label={t(props.side === 'bottom' ? (props.measureMode ? 'canvas.ariaBottomMeasure' : 'canvas.ariaBottomSelect') : (props.measureMode ? 'canvas.ariaTopMeasure' : 'canvas.ariaTopSelect'))}
         style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: dragging ? 'grabbing' : props.measureMode ? 'crosshair' : hover ? 'pointer' : 'grab' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

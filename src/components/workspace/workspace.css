@@ -133,3 +133,10 @@
 .wsp-net-candidate{grid-template-columns:minmax(0,1fr)}.wsp-net-candidate .wsp-candidate-where,.wsp-net-candidate .wsp-candidate-choose{grid-column:1}
 @media (max-width:780px){.wsp-link-form{grid-template-columns:minmax(0,1fr)}.wsp-link-arrow{display:none}.wsp-link-columns{grid-template-columns:1fr}}
 .loading-track>span.determinate{animation:none;transition:width .2s ease-out}.loading-card .loading-cancel{margin:18px auto 0}.loading-overlay[data-stalled=true] .loading-card p{color:var(--text)}
+.search-panel{display:flex;flex-direction:column}
+.layer-panel{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 10px;display:flex;flex-direction:column;gap:4px;max-height:190px;overflow:auto;flex:none}
+.layer-panel-title,.layer-group-title{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.layer-group{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.layer-row{display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;min-width:0}
+.layer-row input{accent-color:var(--amber);flex:none}
+.layer-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

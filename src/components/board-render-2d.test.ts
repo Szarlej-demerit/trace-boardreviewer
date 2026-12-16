@@ -823,6 +823,10 @@ describe('Canvas2D board renderer: copper of the board', () => {
       { side: 'top', x1: 300, y1: 300, x2: 310, y2: 300, width: 0.25 },
     ],
     arcs: [{ side: 'top', x1: 60, y1: 10, x2: 65, y2: 15, cx: 60, cy: 15, width: 0.25, clockwise: true }],
+    polygons: [
+      { side: 'top', points: [{ x: 10, y: 40 }, { x: 20, y: 40 }, { x: 20, y: 50 }, { x: 10, y: 50 }], holes: [[{ x: 13, y: 43 }, { x: 17, y: 43 }, { x: 17, y: 47 }, { x: 13, y: 47 }]] },
+      { side: 'bottom', points: [{ x: 10, y: 55 }, { x: 20, y: 55 }, { x: 20, y: 65 }, { x: 10, y: 65 }] },
+    ],
     holes: [
       { x: 20, y: 30, shape: 'round', width: 0.9, height: 0.9, rotation: 0, plating: 'plated' },
       { x: 90, y: 40, shape: 'oval', width: 1, height: 2, rotation: 0, plating: 'non-plated' },
@@ -835,11 +839,11 @@ describe('Canvas2D board renderer: copper of the board', () => {
     theme: 'dark', selectedComponentId: null, selectedPinId: null, selectedNet: null, showLabels: true, showConnections: true, measureMode: false, language: 'en',
     hoverComponentId: null, dragging: false, measurement: [], cursor: null, selectionPulse: 1,
   };
-  const logOf = (board: Board, side: ViewSide = 'top', selectedNet: string | null = null): string[] => {
+  const logOf = (board: Board, side: ViewSide = 'top', selectedNet: string | null = null, layerVisibility?: BoardRenderState['layerVisibility'], interacting?: boolean): string[] => {
     const base = new RecordingContext(), overlay = new RecordingContext();
     const renderer = new Canvas2DBoardRenderer(canvasOf(base), canvasOf(overlay));
     renderer.setScene(buildBoardScene(board)); renderer.setSize({ width: WIDTH, height: HEIGHT, dpr: 1 }); renderer.setLayers([]);
-    renderer.render('base', [fullPane(view, side, WIDTH, HEIGHT)], { ...state, selectedNet });
+    renderer.render('base', [fullPane(view, side, WIDTH, HEIGHT)], { ...state, selectedNet, ...(layerVisibility ? { layerVisibility } : {}), ...(interacting !== undefined ? { interacting } : {}) });
     return base.take();
   };
   const isCopper = (line: string, colour: string) => line.includes(`fs=${colour} `) || line.includes(`ss=${colour} `);
@@ -848,7 +852,7 @@ describe('Canvas2D board renderer: copper of the board', () => {
     const absent = logOf(plain);
     expect(absent.some(line => isCopper(line, palette.copperTop) || isCopper(line, palette.copperBottom))).toBe(false);
     expect(logOf({ ...plain, copper: undefined })).toEqual(absent);
-    expect(logOf({ ...plain, copper: { pads: [], lines: [], arcs: [], holes: [] } })).toEqual(absent);
+    expect(logOf({ ...plain, copper: { pads: [], lines: [], arcs: [], polygons: [], holes: [] } })).toEqual(absent);
   });
 
   it('draws the copper between the board fill and the parts, with the holes over the copper', () => {
@@ -883,6 +887,142 @@ describe('Canvas2D board renderer: copper of the board', () => {
     expect(points.every(([x, y]) => Math.abs(x) < 200 && Math.abs(y) < 200)).toBe(true);
   });
 
+  it('fills copper polygons in the copper colour, with their holes cut out by winding', () => {
+    const log = logOf(withCopper);
+    const fills = log.filter(line => line.startsWith('fill ') && isCopper(line, palette.copperTop));
+    expect(fills.some(line => line.includes('M10,40 L20,40 L20,50 L10,50 Z M13,47 L17,47 L17,43 L13,43 Z'))).toBe(true);
+  });
+
+  it('draws silkscreen and honours copper, silkscreen and component visibility toggles', () => {
+    const silk = {
+      lines: [{ side: 'top' as const, layer: 'sst', x1: 10, y1: 10, x2: 30, y2: 10, width: 0.2 }],
+      arcs: [], polygons: [],
+      layers: [{ id: 'sst', name: 'sst', side: 'top' as const, order: 0 }],
+    };
+    const layered: Board = {
+      ...plain,
+      copper: {
+        ...copper,
+        lines: copper.lines.map((line, index) => ({ ...line, layer: index === 0 ? 'signal_1' : line.side === 'bottom' ? 'signal_2' : 'signal_1' })),
+        arcs: copper.arcs.map(arc => ({ ...arc, layer: 'signal_1' })),
+      },
+      silk,
+    };
+    const silkLog = logOf(layered);
+    expect(silkLog.some(line => line.startsWith('stroke {') && line.includes(`ss=${palette.silkTop} `))).toBe(true);
+    const noSilk = logOf(layered, 'top', null, { components: { top: true, bottom: true }, copper: {}, silkscreen: { sst: false } });
+    expect(noSilk.some(line => line.startsWith('stroke {') && line.includes(`ss=${palette.silkTop} `))).toBe(false);
+    const noCopper = logOf(layered, 'top', null, { components: { top: true, bottom: true }, copper: { signal_1: false }, silkscreen: {} });
+    const copperStrokes = (log: string[]) => log.filter(line => line.startsWith('stroke ') && isCopper(line, palette.copperTop) && !line.includes(`ss=${palette.silkTop} `));
+    expect(copperStrokes(noCopper)).toHaveLength(0);
+    const noComponents = logOf(layered, 'top', null, { components: { top: false, bottom: false }, copper: {}, silkscreen: {} });
+    expect(noComponents.some(line => line.startsWith('fill {') && line.includes(`fs=${palette.body} `))).toBe(false);
+    expect(noComponents.some(line => line.startsWith('fill ') && line.includes(`fs=${palette.pad} `))).toBe(false);
+    // Silkscreen remains visible when components are switched off.
+    expect(noComponents.some(line => line.startsWith('stroke {') && line.includes(`ss=${palette.silkTop} `))).toBe(true);
+  });
+
+  it('shows only the outer copper, silkscreen and components of the side in Top/Bottom, and all of them in All', () => {
+    const layered: Board = {
+      ...plain,
+      copper: {
+        pads: [], holes: [], arcs: [], polygons: [],
+        layers: [
+          { id: 'signal_1', name: 'signal_1', side: 'top', order: 0 },
+          { id: 'gnd2', name: 'gnd2', side: 'inner', order: 1 },
+          { id: 'signal_2', name: 'signal_2', side: 'bottom', order: 2 },
+        ],
+        lines: [
+          { side: 'top', layer: 'signal_1', x1: 10, y1: 10, x2: 11, y2: 10, width: 0.2 },
+          { side: 'both', layer: 'gnd2', x1: 12, y1: 10, x2: 13, y2: 10, width: 0.2 },
+          { side: 'bottom', layer: 'signal_2', x1: 14, y1: 10, x2: 15, y2: 10, width: 0.2 },
+        ],
+      },
+      silk: {
+        lines: [
+          { side: 'top', layer: 'sst', x1: 10, y1: 12, x2: 11, y2: 12, width: 0.2 },
+          { side: 'bottom', layer: 'ssb', x1: 10, y1: 14, x2: 11, y2: 14, width: 0.2 },
+        ],
+        arcs: [], polygons: [],
+        layers: [
+          { id: 'sst', name: 'sst', side: 'top', order: 0 },
+          { id: 'ssb', name: 'ssb', side: 'bottom', order: 1 },
+        ],
+      },
+    };
+    const top = logOf(layered, 'top').join('\n');
+    expect(top).toContain('M10,10 L11,10');
+    expect(top).not.toContain('M12,10 L13,10');
+    expect(top).not.toContain('M14,10 L15,10');
+    expect(top).toContain(`ss=${palette.copperTop} `);
+    expect(top).not.toContain(`ss=${palette.copperBottom} `);
+    expect(top).not.toContain(`ss=${palette.copperInner1} `);
+    expect(top).toContain(`ss=${palette.silkTop} `);
+    expect(top).not.toContain(`ss=${palette.silkBottom} `);
+    expect(top).toContain('fillText U2 ');
+    expect(top).not.toContain('fillText U3 ');
+
+    const bottom = logOf(layered, 'bottom').join('\n');
+    expect(bottom).not.toContain('M10,10 L11,10');
+    expect(bottom).not.toContain('M12,10 L13,10');
+    expect(bottom).toContain('M14,10 L15,10');
+    expect(bottom).toContain(`ss=${palette.copperBottom} `);
+    expect(bottom).not.toContain(`ss=${palette.copperTop} `);
+    expect(bottom).not.toContain(`ss=${palette.copperInner1} `);
+    expect(bottom).toContain(`ss=${palette.silkBottom} `);
+    expect(bottom).not.toContain(`ss=${palette.silkTop} `);
+    expect(bottom).not.toContain('fillText U2 ');
+    expect(bottom).toContain('fillText U3 ');
+
+    const all = logOf(layered, 'all').join('\n');
+    expect(all).toContain('M10,10 L11,10');
+    expect(all).toContain('M12,10 L13,10');
+    expect(all).toContain('M14,10 L15,10');
+    // Every copper layer has its own colour, and layers are painted bottom to top so upper layers cover lower ones.
+    const allLines = all.split('\n');
+    const strokeAt = (colour: string) => allLines.findIndex(line => line.startsWith('stroke {') && line.includes(`ss=${colour} `));
+    const bottomAt = strokeAt(palette.copperBottom), innerAt = strokeAt(palette.copperInner1), topAt = strokeAt(palette.copperTop);
+    expect(bottomAt).toBeGreaterThanOrEqual(0);
+    expect(innerAt).toBeGreaterThan(bottomAt);
+    expect(topAt).toBeGreaterThan(innerAt);
+    expect(all).toContain(`ss=${palette.silkTop} `);
+    expect(all).toContain(`ss=${palette.silkBottom} `);
+    expect(all).toContain('fillText U2 ');
+    expect(all).toContain('fillText U3 ');
+
+    // Components (Top) and (Bottom) hide their own side in All view.
+    const noTopParts = logOf(layered, 'all', null, { components: { top: false, bottom: true }, copper: {}, silkscreen: {} }).join('\n');
+    expect(noTopParts).not.toContain('fillText U2 ');
+    expect(noTopParts).toContain('fillText U3 ');
+  });
+
+  it('skips labels during a pan or zoom gesture on a large board, and keeps them on a small board', () => {
+    const extra = Array.from({ length: 2500 }, (_, index) => ({
+      id: `extra-${index}`, componentId: plain.components[0].id, number: String(index), name: String(index), net: '', side: 'top' as const,
+      x: 20 + (index % 50) * 0.01, y: 20, radius: 0.1, shape: 'round' as const,
+    }));
+    const large: Board = { ...plain, pins: [...plain.pins, ...extra] };
+    const movingLarge = logOf(large, 'top', null, undefined, true).join('\n');
+    expect(movingLarge).not.toContain('fillText U2 ');
+    const settledLarge = logOf(large, 'top', null, undefined, false).join('\n');
+    expect(settledLarge).toContain('fillText U2 ');
+    expect(logOf(plain, 'top', null, undefined, true).join('\n')).toContain('fillText U2 ');
+  });
+
+  it('draws component body fills translucent on a board with copper so the copper shows through, keeping outlines opaque', () => {
+    const log = logOf(withCopper);
+    const bodyFill = log.find(line => line.startsWith('fill {') && line.includes(`fs=${palette.body} `));
+    expect(bodyFill).toBeDefined();
+    expect(bodyFill).toContain(' a=0.38 ');
+    const bodyStroke = log.find(line => line.startsWith('stroke {') && line.includes(`ss=${palette.bodyLine} `));
+    expect(bodyStroke).toBeDefined();
+    expect(bodyStroke).toContain(' a=1 ');
+    // The same board without copper keeps opaque parts exactly as before.
+    const absent = logOf(plain);
+    const opaque = absent.find(line => line.startsWith('fill {') && line.includes(`fs=${palette.body} `));
+    expect(opaque).toContain(' a=1 ');
+  });
+
   it('strokes tracks and arcs round-ended in the copper colour at their file width, and draws a clockwise arc with the anticlockwise flag', () => {
     const strokes = logOf(withCopper).filter(line => line.startsWith('stroke ') && isCopper(line, palette.copperTop));
     expect(strokes.length).toBeGreaterThan(0);
@@ -896,6 +1036,37 @@ describe('Canvas2D board renderer: copper of the board', () => {
     const copperOps = logOf(withCopper, 'top', 'GND').filter(line => isCopper(line, palette.copperTop));
     expect(copperOps.length).toBeGreaterThan(0);
     expect(copperOps.every(line => line.includes(' a=0.44 '))).toBe(true);
+  });
+
+  it('highlights the selected net’s tracks, arcs, pads and pours over the dimmed copper', () => {
+    const netCopper: BoardCopper = {
+      ...copper,
+      pads: copper.pads.map((pad, index) => index === 0 ? { ...pad, net: 'GND' } : pad),
+      lines: [
+        { ...copper.lines[0], net: 'GND' },
+        { ...copper.lines[1], net: 'VCC' },
+        { ...copper.lines[2], net: 'GND' },
+        { side: 'top', x1: 12, y1: 30, x2: 22, y2: 30, width: 0.25, net: 'VCC' },
+      ],
+      arcs: [{ ...copper.arcs[0], net: 'GND' }],
+      polygons: copper.polygons.map((polygon, index) => index === 0 ? { ...polygon, net: 'GND' } : { ...polygon, net: 'VCC' }),
+    };
+    const log = logOf({ ...plain, copper: netCopper }, 'top', 'GND');
+    const dimmed = log.filter(line => isCopper(line, palette.copperTop));
+    expect(dimmed.length).toBeGreaterThan(0);
+    expect(dimmed.every(line => line.includes(' a=0.44 '))).toBe(true);
+    expect(dimmed.some(line => line.startsWith('stroke ') && line.includes('M12,30 L22,30'))).toBe(true);
+    const cyanLines = log.filter(line => isCopper(line, palette.cyan));
+    const highlighted = cyanLines.filter(line => ['M10,10 L60,10', 'A60,15,5', 'A20,30,0.3', 'M10,40 L20,40'].some(part => line.includes(part)));
+    expect(highlighted).toHaveLength(3); // one batched track+arc stroke, the net pad and the net pour
+    expect(highlighted.every(line => line.includes(' a=1 '))).toBe(true);
+    expect(highlighted.some(line => line.startsWith('stroke ') && line.includes('M10,10 L60,10') && line.includes('A60,15,5'))).toBe(true);
+    expect(highlighted.some(line => line.startsWith('fill ') && line.includes('A20,30,0.3'))).toBe(true);
+    expect(highlighted.some(line => line.startsWith('fill ') && line.includes('M10,40 L20,40'))).toBe(true);
+    const joined = cyanLines.join('\n');
+    expect(joined).not.toContain('M12,30 L22,30'); // another net's top track
+    expect(joined).not.toContain('M300,300 L310,300'); // a far GND track outside the view is not drawn at all
+    expect(log.findIndex(line => isCopper(line, palette.copperTop))).toBeLessThan(log.findIndex(line => isCopper(line, palette.cyan)));
   });
 
   it('adds no layer: the layer list of a board with copper is the one of a board without', () => {

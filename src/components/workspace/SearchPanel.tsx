@@ -5,7 +5,7 @@ import type { SearchRow } from '../../lib/crossprobe';
 import { searchQueryOf } from '../../lib/crossprobe';
 import { annotatedComponentIds } from '../../lib/note-keys';
 import { symbolKey } from '../../lib/schematic/model';
-import type { BoardComponent, ViewSide } from '../../lib/types';
+import type { Board, BoardComponent, BoardLayerVisibility, ViewSide } from '../../lib/types';
 import { flattenResults, GROUP_LABEL, resultIdentity, rowKey } from './search-model';
 import { indexOfState } from './model';
 import { searchShortcutLabel } from './shortcuts';
@@ -194,15 +194,52 @@ export function ComponentList({ api, side, allSides, resetKey }: { api: Workspac
     itemKey={component => component.id} render={component => <ComponentRow component={component} selected={component.id === state.selection.componentId} annotated={annotated.has(component.id)} onLocate={locate} />} />;
 }
 
-export interface SearchPanelProps { api: WorkspaceApi; side: ViewSide; allSides: boolean; onAllSides(value: boolean): void; onRecents(): void; inputRef: RefObject<HTMLInputElement | null>; onActivated(row: SearchRow): void }
+export type LayerToggleKind = 'components' | 'copper' | 'silkscreen';
 
-export function SearchPanel({ api, side, allSides, onAllSides, onRecents, inputRef, onActivated }: SearchPanelProps) {
+function LayersPanel({ board, visibility, onToggle }: { board: Board | null; visibility: BoardLayerVisibility; onToggle: (kind: LayerToggleKind, id?: string) => void }) {
+  const { t } = useUi();
+  const copper = board?.copper?.layers ?? [];
+  const silk = board?.silk?.layers ?? [];
+  return <section className="layer-panel" aria-label={t('layers.title')} data-testid="layer-panel">
+    <div className="layer-panel-title">{t('layers.title')}</div>
+    <div className="layer-group">
+      <div className="layer-group-title">{t('layers.components')}</div>
+      <label className="layer-row"><input type="checkbox" data-testid="layer-components-top" checked={visibility.components.top} onChange={() => onToggle('components', 'top')} /><span>{t('layers.componentsTop')}</span></label>
+      <label className="layer-row"><input type="checkbox" data-testid="layer-components-bottom" checked={visibility.components.bottom} onChange={() => onToggle('components', 'bottom')} /><span>{t('layers.componentsBottom')}</span></label>
+    </div>
+    {copper.length > 0 && <div className="layer-group">
+      <div className="layer-group-title">{t('layers.copper')}</div>
+      {copper.map(layer => <label className="layer-row" key={layer.id}>
+        <input type="checkbox" data-testid={`layer-copper-${layer.id}`} checked={visibility.copper[layer.id] !== false} onChange={() => onToggle('copper', layer.id)} />
+        <span className="layer-name" title={layer.name}>{layer.name}</span>
+      </label>)}
+    </div>}
+    {silk.length > 0 && <div className="layer-group">
+      <div className="layer-group-title">{t('layers.silkscreen')}</div>
+      {silk.map(layer => <label className="layer-row" key={layer.id}>
+        <input type="checkbox" data-testid={`layer-silk-${layer.id}`} checked={visibility.silkscreen[layer.id] !== false} onChange={() => onToggle('silkscreen', layer.id)} />
+        <span className="layer-name" title={layer.name}>{layer.name} ({t(layer.side === 'top' ? 'side.top' : 'side.bottom')})</span>
+      </label>)}
+    </div>}
+  </section>;
+}
+
+const ALL_LAYERS_VISIBLE: BoardLayerVisibility = { components: { top: true, bottom: true }, copper: {}, silkscreen: {} };
+
+export interface SearchPanelProps {
+  api: WorkspaceApi; side: ViewSide; allSides: boolean; onAllSides(value: boolean): void; onRecents(): void;
+  layerVisibility?: BoardLayerVisibility; onToggleLayer?(kind: LayerToggleKind, id?: string): void;
+  inputRef: RefObject<HTMLInputElement | null>; onActivated(row: SearchRow): void;
+}
+
+export function SearchPanel({ api, side, allSides, onAllSides, onRecents, layerVisibility = ALL_LAYERS_VISIBLE, onToggleLayer = () => {}, inputRef, onActivated }: SearchPanelProps) {
   const { t, fmt } = useUi();
   const ctl = useSearchController(api, inputRef, onActivated);
   const searching = ctl.query.trim().length > 0;
   const board = api.state.board;
   const count = searching ? ctl.rows.length : indexOfState(api.state)?.componentsInOrder(allSides ? undefined : side).length ?? 0;
   return <aside className="search-panel" aria-label={t('panel.components')}>
+    <LayersPanel board={board} visibility={layerVisibility} onToggle={onToggleLayer} />
     <div className="pane-title"><span>{searching ? t('search.results') : t('panel.components')}</span><span className="mono" data-testid="search-count">{fmt.count(count)}</span></div>
     <SearchField ctl={ctl} inputRef={inputRef} />
     <div className="search-options">
@@ -212,7 +249,7 @@ export function SearchPanel({ api, side, allSides, onAllSides, onRecents, inputR
     {searching
       ? <SearchResults api={api} ctl={ctl} />
       : <><div className="list-heading"><span>{t('list.heading.reference')}</span><span>{t('list.heading.side')}</span></div><ComponentList api={api} side={side} allSides={allSides} resetKey={`${board?.name}|${side}|${allSides}`} /></>}
-    <div className="sidebar-foot"><span>{t(side === 'top' ? 'side.topLabel' : 'side.bottomLabel')}</span><span className="mono">{board ? t('unit.total', { count: board.components.length }) : ''}</span></div>
+    <div className="sidebar-foot"><span>{t(side === 'top' ? 'side.topLabel' : side === 'bottom' ? 'side.bottomLabel' : 'side.all')}</span><span className="mono">{board ? t('unit.total', { count: board.components.length }) : ''}</span></div>
   </aside>;
 }
 

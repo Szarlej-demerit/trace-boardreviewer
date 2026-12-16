@@ -67,11 +67,11 @@ const readFiles = (record: Record<string, string>) => parseOdbppFiles({ name: 'j
 const messagesOf = (board: { warnings: Array<{ params?: Record<string, unknown> }> }) => board.warnings.map(warning => String(warning.params?.message ?? ''));
 
 describe('ODB++ copper and drill records', () => {
-  it('reads top and bottom pads, lines, arcs and drilled holes into the board copper field', () => {
+  it('reads top and bottom pads, lines, arcs, polygons and drilled holes into the board copper field', () => {
     const board = readFiles(withCopper());
     expect(board.copper).toBeDefined();
     const copper = board.copper!;
-    expect(copper.pads).toHaveLength(4);
+    expect(copper.pads).toHaveLength(5);
     // ODB++ 90 degrees clockwise, not mirrored: 270 counter-clockwise (see the convention block at the end of this file).
     expect(copper.pads[0]).toMatchObject({ side: 'top', shape: 'rect', rotation: 270, mirrored: false });
     expect(copper.pads[0].x).toBeCloseTo(10, 9);
@@ -81,11 +81,14 @@ describe('ODB++ copper and drill records', () => {
     expect(copper.pads[1]).toMatchObject({ side: 'top', shape: 'oval', rotation: 45, mirrored: true });
     expect(copper.pads[1].width).toBeCloseTo(1, 9);
     expect(copper.pads[1].height).toBeCloseTo(2, 9);
-    expect(copper.pads[2]).toMatchObject({ side: 'top', shape: 'square' });
-    expect(copper.pads[2].width).toBeCloseTo(0.5, 9);
-    expect(copper.pads[3]).toMatchObject({ side: 'bottom', shape: 'round' });
-    expect(copper.pads[3].width).toBeCloseTo(0.3, 9);
-    expect(copper.pads[3].height).toBeCloseTo(0.3, 9);
+    // Orientation code 0 is a quarter-turn code (0 degrees), read like the explicit angle codes.
+    expect(copper.pads[2]).toMatchObject({ side: 'top', shape: 'round', rotation: 0, mirrored: false });
+    expect(copper.pads[2].width).toBeCloseTo(0.3, 9);
+    expect(copper.pads[3]).toMatchObject({ side: 'top', shape: 'square' });
+    expect(copper.pads[3].width).toBeCloseTo(0.5, 9);
+    expect(copper.pads[4]).toMatchObject({ side: 'bottom', shape: 'round' });
+    expect(copper.pads[4].width).toBeCloseTo(0.3, 9);
+    expect(copper.pads[4].height).toBeCloseTo(0.3, 9);
     expect(copper.lines).toHaveLength(1);
     expect(copper.lines[0]).toMatchObject({ side: 'top' });
     expect(copper.lines[0].x2).toBeCloseTo(3, 9);
@@ -94,6 +97,52 @@ describe('ODB++ copper and drill records', () => {
     expect(copper.arcs.map(arc => arc.clockwise)).toEqual([true, false]);
     expect(copper.arcs[0].cx).toBeCloseTo(0.5, 9);
     expect(copper.arcs[0].width).toBeCloseTo(0.3, 9);
+    expect(copper.polygons).toHaveLength(1);
+    expect(copper.polygons[0]).toMatchObject({
+      side: 'top',
+      points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }],
+      holes: [],
+    });
+  });
+
+  it('reads surface islands with holes and arcs as filled copper polygons', () => {
+    const top = [
+      'UNITS=MM',
+      'S P 0',
+      'OB 0 0 I',
+      'OS 4 0',
+      'OS 4 4',
+      'OS 0 4',
+      'OE',
+      'OB 1 1 H',
+      'OS 2 1',
+      'OS 2 2',
+      'OS 1 2',
+      'OE',
+      'SE',
+      'S N 0',
+      'OB 20 20 I',
+      'OS 21 20',
+      'OS 21 21',
+      'OE',
+      'SE',
+    ].join('\n') + '\n';
+    const board = readFiles({ ...writeJob(), 'steps/pcb/layers/top/features': top });
+    const polygons = board.copper!.polygons;
+    expect(polygons).toHaveLength(1);
+    expect(polygons[0].side).toBe('top');
+    expect(polygons[0].points).toEqual([{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }, { x: 0, y: 4 }]);
+    expect(polygons[0].holes).toHaveLength(1);
+    expect(polygons[0].holes![0]).toEqual([{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 2, y: 2 }, { x: 1, y: 2 }]);
+    expect(messagesOf(board).some(message => message.includes('1 negative (clear) feature(s)'))).toBe(true);
+  });
+
+  it('samples surface arcs and puts their points on the polygon ring', () => {
+    const top = ['UNITS=MM', 'S P 0', 'OB 1 0 I', 'OC 1 0 0 0 Y', 'OE', 'SE'].join('\n') + '\n';
+    const board = readFiles({ ...writeJob(), 'steps/pcb/layers/top/features': top });
+    const points = board.copper!.polygons[0].points;
+    expect(points.length).toBeGreaterThan(8);
+    expect(points.every(point => Math.abs(Math.hypot(point.x, point.y) - 1) < 1e-9)).toBe(true);
   });
 
   it('places holes by drill tool: plated, non-plated, slot, unknown when tools disagree, and via', () => {
@@ -117,7 +166,9 @@ describe('ODB++ copper and drill records', () => {
   });
 
   it('keeps the board unchanged when the product has no copper or drill records', () => {
-    const board = readFiles(writeJob());
+    const record = writeJob();
+    delete record['steps/pcb/layers/top/features'];
+    const board = readFiles(record);
     expect(board.copper).toBeUndefined();
     expect(messagesOf(board).some(message => message.includes('Copper read'))).toBe(false);
     expect(Object.prototype.hasOwnProperty.call(board, 'copper')).toBe(false);
@@ -126,12 +177,29 @@ describe('ODB++ copper and drill records', () => {
   it('discloses every record it does not read, and never guesses them', () => {
     const board = readFiles(withCopper());
     const messages = messagesOf(board);
-    expect(messages.some(message => message.startsWith('Copper read from the top and bottom copper and drill layers: 4 pad(s), 1 line(s), 2 arc(s) and 5 drilled hole(s).'))).toBe(true);
-    expect(messages.some(message => message.includes('Copper features not read: 1 with an unsupported symbol, 1 with an unsupported orientation code, 1 negative (clear) feature(s).'))).toBe(true);
-    expect(messages.some(message => message.includes('1 surface (pour) record(s), 1 text record(s)'))).toBe(true);
-    expect(messages.some(message => message.includes('inner copper layer(s) are not read'))).toBe(true);
+    expect(messages.some(message => message.startsWith('Copper read from the copper and drill layers: 5 pad(s), 1 line(s), 2 arc(s), 1 polygon(s) and 5 drilled hole(s).'))).toBe(true);
+    expect(messages.some(message => message.includes('Copper features not read: 1 with an unsupported symbol, 1 negative (clear) feature(s).'))).toBe(true);
+    expect(messages.some(message => message.includes('Not read: 1 text record(s)'))).toBe(true);
+    expect(messages.some(message => message.includes('surface (pour) record(s)'))).toBe(false);
+    expect(messages.some(message => message.includes('inner copper layer(s) are not read'))).toBe(false);
     expect(messages.some(message => message.includes('1 drill hole(s) have no clear plating'))).toBe(true);
-    expect(messages.some(message => message.includes('copper pads, lines, arcs and drilled holes are kept in the board data and drawn in the board view'))).toBe(true);
+    expect(messages.some(message => message.includes('copper pads, lines, arcs, polygons, drills and silkscreen are kept in the board data and drawn in the board view'))).toBe(true);
+  });
+
+  it('reads inner copper layers on both sides and silkscreen layers separately', () => {
+    const record = withCopper({
+      'steps/pcb/layers/gnd2/features': ['UNITS=MM', '$0 r200', 'L 0 0 5 0 0 P 0', 'P 2 2 0 P 0 0'].join('\n') + '\n',
+      'steps/pcb/layers/sst/features': ['UNITS=MM', '$0 r150', 'L 0 0 0 5 0 P 0'].join('\n') + '\n',
+    });
+    const board = readFiles(record);
+    expect(board.copper!.layers?.map(layer => [layer.id, layer.side, layer.order])).toEqual([['top', 'top', 0], ['gnd2', 'inner', 1], ['bottom', 'bottom', 2]]);
+    const inner = board.copper!.lines.find(line => line.layer === 'gnd2')!;
+    expect(inner.side).toBe('both');
+    expect(board.copper!.pads.find(pad => pad.layer === 'gnd2')!.side).toBe('both');
+    expect(board.silk?.layers).toEqual([{ id: 'sst', name: 'sst', side: 'top', order: 0 }]);
+    expect(board.silk?.lines).toHaveLength(1);
+    expect(board.silk!.lines[0]).toMatchObject({ side: 'top', layer: 'sst', width: 0.15 });
+    expect(messagesOf(board).some(message => message.startsWith('Silkscreen read from 1 silkscreen layer(s): 1 line(s)'))).toBe(true);
   });
 
   it('marks every hole unknown when the drill layer has no tools file', () => {
@@ -139,13 +207,14 @@ describe('ODB++ copper and drill records', () => {
     delete record['steps/pcb/layers/drill/tools'];
     const board = readFiles(record);
     expect(board.copper!.holes.map(hole => hole.plating)).toEqual(['unknown', 'unknown', 'unknown', 'unknown', 'unknown']);
-    expect(board.copper!.pads).toHaveLength(4);
+    expect(board.copper!.pads).toHaveLength(5);
   });
 
   it('reads the same copper from a zipped product model', () => {
     const board = parseOdbpp({ name: 'job.zip', data: zipOf(withCopper()) });
-    expect(board?.copper?.pads).toHaveLength(4);
+    expect(board?.copper?.pads).toHaveLength(5);
     expect(board?.copper?.holes).toHaveLength(5);
+    expect(board?.copper?.polygons).toHaveLength(1);
   });
 
   it('reads no copper when a copper or drill file is over the layer-file budget, and names the files', () => {
@@ -168,7 +237,7 @@ describe('ODB++ copper and drill records', () => {
     const record = withCopper();
     delete record['steps/pcb/layers/bottom/features'];
     const board = readFiles(record);
-    expect(board.copper!.pads).toHaveLength(3);
+    expect(board.copper!.pads).toHaveLength(4);
     expect(board.copper!.pads.every(pad => pad.side === 'top')).toBe(true);
     expect(messagesOf(board).some(message => message.startsWith('No features file for bottom:'))).toBe(true);
   });
@@ -190,6 +259,7 @@ describe('ODB++ copper helpers', () => {
     expect(standardSymbol('r300')).toEqual({ shape: 'round', a: 300, b: 300 });
     expect(standardSymbol('s500')).toEqual({ shape: 'square', a: 500, b: 500 });
     expect(standardSymbol('rect600x800')).toEqual({ shape: 'rect', a: 600, b: 800 });
+    expect(standardSymbol('rect900x800xr160')).toEqual({ shape: 'roundrect', a: 900, b: 800, r: 160 });
     expect(standardSymbol('oval1000x2000')).toEqual({ shape: 'oval', a: 1000, b: 2000 });
     expect(standardSymbol('donut_r990x1900x50xr25')).toBeNull();
     expect(standardSymbol(undefined)).toBeNull();
@@ -202,6 +272,30 @@ describe('ODB++ copper helpers', () => {
     expect(platingOf(new Set(['PLATED', 'VIA']))).toBe('plated');
     expect(platingOf(new Set(['PLATED', 'NON_PLATED']))).toBe('unknown');
     expect(platingOf(new Set())).toBe('unknown');
+  });
+
+  it('reads legacy orientation codes 0-7 and rounded rectangle standard symbols', () => {
+    const top = [
+      'UNITS=MM',
+      '$0 rect1000x400xr100',
+      'P 10 10 0 P 0 0',
+      'P 20 10 0 P 0 1',
+      'P 30 10 0 P 0 2',
+      'P 40 10 0 P 0 3',
+      'P 50 10 0 P 0 4',
+      'P 60 10 0 P 0 5',
+      'P 70 10 0 P 0 6',
+      'P 80 10 0 P 0 7',
+    ].join('\n') + '\n';
+    const board = readFiles({ ...writeJob(), 'steps/pcb/layers/top/features': top });
+    const pads = board.copper!.pads;
+    expect(pads).toHaveLength(8);
+    expect(pads.map(pad => pad.shape)).toEqual(Array(8).fill('roundrect'));
+    expect(pads[0]).toMatchObject({ rotation: 0, mirrored: false, width: 1, height: 0.4, cornerRadius: 0.1 });
+    expect(pads[1]).toMatchObject({ rotation: 270, mirrored: false });
+    expect(pads[2]).toMatchObject({ rotation: 180, mirrored: false });
+    expect(pads[3]).toMatchObject({ rotation: 90, mirrored: false });
+    expect(pads.map(pad => pad.mirrored)).toEqual([false, false, false, false, true, true, true, true]);
   });
 
   it('turns a file angle into the counter-clockwise convention: an unmirrored angle is negated, a mirrored one kept, in [0, 360)', () => {

@@ -10,7 +10,7 @@ import type { Board, BoardNote, ViewSide } from '../../lib/types';
  * pad of a top-side parent must stay visible); a 'both' pad or part keeps the current side; a one-sided part switches to its side.
  */
 export function deriveSide(board: Board | null, selection: BoardSelectionState, current: ViewSide): ViewSide {
-  if (!board) return current;
+  if (!board || current === 'all') return current;
   const index = boardIndexOf(board);
   if (selection.pinId) {
     const pin = index.pinById.get(selection.pinId);

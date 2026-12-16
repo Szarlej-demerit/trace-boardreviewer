@@ -96,4 +96,12 @@ describe('physical pad geometry', () => {
     expect(padHitDistance({ x: 13, y: 20 }, { ...rectangle, rotation: 0 })).toBe(1);
     expect(padHitDistance({ x: 12.3, y: 20.9 }, { ...rectangle, rotation: 0 })).toBeCloseTo(0.5, 10);
   });
+
+  it('uses an exact pad outline for bounds and hit testing when the file gives one', () => {
+    const diamond = { x: 10, y: 20, shape: 'square' as const, radius: 1, width: 2, height: 2, outline: [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }] };
+    expect(padBounds(diamond)).toEqual({ minX: 9, minY: 19, maxX: 11, maxY: 21 });
+    expect(padHitDistance({ x: 10, y: 20 }, diamond)).toBe(0);
+    expect(padHitDistance({ x: 10.75, y: 20.75 }, diamond)).toBeCloseTo(0.5 / Math.SQRT2, 10);
+    expect(padHitDistance({ x: 11, y: 20 }, diamond)).toBe(0);
+  });
 });

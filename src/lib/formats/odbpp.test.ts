@@ -98,6 +98,12 @@ describe('ODB++ product model', () => {
     expect(pad('E1', 'B1')).toEqual(['rect', expect.closeTo(0.8, 6), expect.closeTo(1, 6), expect.closeTo(0.4, 6), 0]); // rounded corners, approximated
     expect(pad('U2', '1')).toEqual(['square', 0.6, 0.6, 0.3, 90]); // mirrored bottom part: rotation then mirror
     expect(note(b, /2 pad\(s\) whose contour is neither a circle nor a rectangle/)).toBeDefined();
+    // Non-rectangular contours keep their ODB++ outline relative to the pin centre, in board orientation.
+    const rounded = pin(b, 'E1', 'B1');
+    expect(rounded.outline?.length).toBeGreaterThan(8);
+    expect(Math.max(...rounded.outline!.map(point => Math.abs(point.x)))).toBeCloseTo(0.4, 6);
+    expect(Math.max(...rounded.outline!.map(point => Math.abs(point.y)))).toBeCloseTo(0.5, 6);
+    expect(note(b, /drawn from their ODB\+\+ outline/)).toBeDefined();
   });
 
   it('places package bodies with the component rotation and mirror', () => {
@@ -136,8 +142,8 @@ describe('ODB++ product model', () => {
     expect(model).toMatchObject({ step: 'pcb', container: 'tgz', root: '', source: 'TRACE fixture writer', version: '8.1' });
     expect(model.steps).toEqual([{ name: 'pcb', inMatrix: true, components: 7, toeprints: 18, hasEda: true, hasProfile: true, hasNetlist: false, childSteps: [] }]);
     expect(model.layers.map(layer => layer.name)).toEqual(MATRIX_LAYERS.map(([, name]) => name.toLowerCase()));
-    expect(model.units).toEqual({ 'steps/pcb/layers/comp_+_bot/components': 'MM', 'steps/pcb/layers/comp_+_top/components': 'MM', 'steps/pcb/eda/data': 'MM', 'steps/pcb/profile': 'MM' });
-    expect(notes(b)[0]).toBe('ODB++ step "pcb", ODB++ 8.1, written by TRACE fixture writer: components, pins, packages, nets and the profile are read; copper features, drills and other layers are not drawn.');
+    expect(model.units).toEqual({ 'steps/pcb/layers/comp_+_bot/components': 'MM', 'steps/pcb/layers/comp_+_top/components': 'MM', 'steps/pcb/eda/data': 'MM', 'steps/pcb/layers/top/features': 'MM', 'steps/pcb/profile': 'MM' });
+    expect(notes(b)[0]).toBe('ODB++ step "pcb", ODB++ 8.1, written by TRACE fixture writer: components, pins, packages, nets and the profile are read; copper pads, lines, arcs, polygons, drills and silkscreen are kept in the board data and drawn in the board view; mask, paste and text are not read.');
   });
 });
 

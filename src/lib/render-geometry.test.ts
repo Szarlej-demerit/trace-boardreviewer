@@ -80,6 +80,18 @@ describe('batched display pads', () => {
     });
     expect(rectangle).toMatchObject({ x: 10, y: 20, width: 4, height: 2, rotation: 90 });
   });
+
+  it('draws an exact pad outline relative to the pin centre, and a point marker when it is below the pixel floor', () => {
+    const { path, operations } = record();
+    const outline = { ...pin, outline: [{ x: -1, y: -0.5 }, { x: 1, y: -0.5 }, { x: 1, y: 0.5 }, { x: -1, y: 0.5 }] };
+    appendPadPath(path, outline, 10, 1);
+    expect(operations.map(item => item.kind)).toEqual(['move', 'line', 'line', 'line', 'close']);
+    expect(operations[0].values).toEqual([9, 19.5]);
+    expect(operations[2].values).toEqual([11, 20.5]);
+    const tiny = record();
+    appendPadPath(tiny.path, outline, 0.5, 1);
+    expect(tiny.operations.map(item => item.kind)).toEqual(['move', 'line', 'line', 'line']);
+  });
 });
 
 describe('pad level of detail: a pad below 1.5 px is a square point, a larger pad is drawn as before', () => {

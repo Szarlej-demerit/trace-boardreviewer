@@ -21,8 +21,8 @@ export const SCENE_CELL_MM = 8;
 /** Display-only radius (mm) added around every pad in the pad index, so zero-size source pads stay findable. */
 export const PIN_INDEX_MARKER_MM = 0.06;
 
-/** A part or pad is drawn on a side when it is on that side or on both. */
-export const onSide = (item: { side: string }, side: ViewSide): boolean => item.side === side || item.side === 'both';
+/** A part or pad is drawn on a side when it is on that side or on both; 'all' shows every side. */
+export const onSide = (item: { side: string }, side: ViewSide): boolean => side === 'all' || item.side === side || item.side === 'both';
 
 /** One part with what drawing it needs, derived once. `index` is its position in `BoardScene.parts` (renderer caches are arrays by it). */
 export interface ScenePart {
@@ -73,7 +73,7 @@ export function buildBoardScene(board: Board, index: BoardIndex = boardIndexOf(b
   const parts: ScenePart[] = [];
   const partsById = new Map<string, ScenePart>();
   const componentsById = index.componentById;
-  const partIndex = { top: new SpatialIndex<ScenePart>(SCENE_CELL_MM), bottom: new SpatialIndex<ScenePart>(SCENE_CELL_MM) };
+  const partIndex = { top: new SpatialIndex<ScenePart>(SCENE_CELL_MM), bottom: new SpatialIndex<ScenePart>(SCENE_CELL_MM), all: new SpatialIndex<ScenePart>(SCENE_CELL_MM) };
   for (const component of board.components) {
     const b = component.bounds;
     const kind = index.kinds.get(component.id) ?? 'part';
@@ -83,12 +83,14 @@ export function buildBoardScene(board: Board, index: BoardIndex = boardIndexOf(b
     partsById.set(component.id, part);
     if (onSide(component, 'top')) partIndex.top.add(part, b);
     if (onSide(component, 'bottom')) partIndex.bottom.add(part, b);
+    partIndex.all.add(part, b);
   }
   const pinsById = index.pinById;
-  const pinIndex = { top: new SpatialIndex<BoardPin>(SCENE_CELL_MM), bottom: new SpatialIndex<BoardPin>(SCENE_CELL_MM) };
+  const pinIndex = { top: new SpatialIndex<BoardPin>(SCENE_CELL_MM), bottom: new SpatialIndex<BoardPin>(SCENE_CELL_MM), all: new SpatialIndex<BoardPin>(SCENE_CELL_MM) };
   for (const side of VIEW_SIDES) {
     for (const pin of index.sides[side].pins) pinIndex[side].add(pin, padBounds(pin, PIN_INDEX_MARKER_MM));
   }
+  for (const pin of index.sides.all.pins) pinIndex.all.add(pin, padBounds(pin, PIN_INDEX_MARKER_MM));
   const sideOf = (side: ViewSide): SceneSide => {
     const spatial = partIndex[side];
     return {
@@ -99,7 +101,7 @@ export function buildBoardScene(board: Board, index: BoardIndex = boardIndexOf(b
   return {
     board, parts, partsById, componentsById, pinsById,
     outline: board.outline.length >= 3 ? board.outline : boundsCorners(board.bounds),
-    sides: { top: sideOf('top'), bottom: sideOf('bottom') },
+    sides: { top: sideOf('top'), bottom: sideOf('bottom'), all: sideOf('all') },
   };
 }
 

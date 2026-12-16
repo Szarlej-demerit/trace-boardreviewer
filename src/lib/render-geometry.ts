@@ -28,6 +28,25 @@ const pointHalfOfCircle = (radius: number) => radius * Math.sqrt(Math.PI) / 2;
 
 /** Same display markers as the individual pad renderer, without per-pad context transforms. */
 export function appendPadPath(path: PadPath, pin: BoardPin, scale: number, markerPixels: number): void {
+  if (pin.outline && pin.outline.length >= 3) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const point of pin.outline) {
+      minX = Math.min(minX, point.x); minY = Math.min(minY, point.y);
+      maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y);
+    }
+    const width = maxX - minX, height = maxY - minY;
+    if (Math.max(width, height) * scale < PAD_POINT_PX) {
+      appendPadPoint(path, pin.x, pin.y, Math.sqrt(width * height) / 2);
+      return;
+    }
+    for (let index = 0; index < pin.outline.length; index++) {
+      const point = pin.outline[index];
+      if (index === 0) path.moveTo(pin.x + point.x, pin.y + point.y);
+      else path.lineTo(pin.x + point.x, pin.y + point.y);
+    }
+    path.closePath();
+    return;
+  }
   const radius = Math.max(pin.radius, markerPixels / scale);
   if (pin.shape === 'round' || !(pin.width || pin.height)) {
     if (radius * scale < PAD_POINT_PX) { appendPadPoint(path, pin.x, pin.y, pointHalfOfCircle(radius)); return; }

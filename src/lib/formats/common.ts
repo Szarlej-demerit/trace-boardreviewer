@@ -63,6 +63,8 @@ export interface RawPin extends Point {
   height?: number;
   shape?: BoardPin['shape'];
   rotation?: number;
+  /** Exact pad contour relative to the pin centre, in source units (scaled with the board). */
+  outline?: Point[];
 }
 export interface RawBoard {
   format: string;
@@ -159,6 +161,7 @@ function quadrant(degrees: number): [number, number] {
  * that only carry a non-square size (their true outline is unknown, so the enclosing rotated rectangle is used).
  */
 export function padExtent(pin: BoardPin): Point[] {
+  if (pin.outline && pin.outline.length >= 3) return pin.outline.map(point => ({ x: pin.x + point.x, y: pin.y + point.y }));
   if (pin.shape === 'round' && pin.radius > 0) return corners({ minX: pin.x - pin.radius, minY: pin.y - pin.radius, maxX: pin.x + pin.radius, maxY: pin.y + pin.radius });
   const width = pin.width ?? pin.radius * 2, height = pin.height ?? pin.radius * 2;
   if (!(width > 0) && !(height > 0)) return [{ x: pin.x, y: pin.y }];
@@ -341,6 +344,7 @@ function assemble(input: ParseInput, raw: RawBoard): Board {
       ...(pin.width === undefined ? {} : { width: scaled(pin.width, 'pad width') }),
       ...(pin.height === undefined ? {} : { height: scaled(pin.height, 'pad height') }),
       ...(pin.rotation === undefined ? {} : { rotation: number(pin.rotation, 'pad rotation') }),
+      ...(pin.outline && pin.outline.length >= 3 ? { outline: pin.outline.map(point => ({ x: scaled(point.x, 'pad outline X'), y: scaled(point.y, 'pad outline Y') })) } : {}),
     };
     if ((result.width ?? 0) < 0 || (result.height ?? 0) < 0) throw new BoardFormatError('Negative pad dimensions.');
     parent.pins.push(result); return result;

@@ -5,8 +5,8 @@
  * What is read: matrix/matrix (steps, layer types and order), misc/info (default units), the chosen step's stephdr (nested steps),
  * profile (board outline and cutouts), eda/data (nets with toeprint subnets, packages with pins and outlines), the component layers
  * comp_+_top / comp_+_bot (CMP, PRP, TOP and BOM records) and, only when eda/data has no nets, netlists/cadnet/netlist matched to
- * pins by position. The outer copper and drill layers give pads, lines, arcs and drilled holes (odbpp-copper.ts), kept in board.copper and
- * drawn by the board view (board-copper.ts). Silkscreen, mask, paste, inner copper, pours, text, fonts and the attributes of graphic layers are not read.
+ * pins by position. The outer copper and drill layers give pads, lines, arcs, filled polygons (pours) and drilled holes (odbpp-copper.ts),
+ * kept in board.copper and drawn by the board view (board-copper.ts). Silkscreen, mask, paste, inner copper, text, fonts and the attributes of graphic layers are not read.
  *
  * Coordinates: ODB++ is Y-up and seen from the top, like the TRACE board model; every file carries its own UNITS (MM or INCH; a file
  * without one falls back to misc/info, then to INCH as the specification says). Pins are placed at their TOP record positions, which
@@ -205,12 +205,22 @@ function job(tree: OdbppTree, name: string, platform?: SourcePlatform): Job {
 }
 
 const COPPER = new Set(['SIGNAL', 'POWER_GROUND', 'MIXED']);
-/** The outer copper layers (lowest and highest matrix row), the drill layers and the inner copper count of the product model. */
+/** All copper layers (top to bottom), silkscreen layers, and drill layers of the product model. */
 function copperPlan(j: Job): CopperPlan {
   const layers = j.matrix?.layers ?? [];
-  const copper = [...new Set(layers.filter(layer => COPPER.has(layer.type)).sort((a, b) => a.row - b.row).map(layer => layer.name))];
+  const copperLayers = layers.filter(layer => COPPER.has(layer.type)).sort((a, b) => a.row - b.row);
+  const seen = new Set<string>();
+  const copper = copperLayers.filter(layer => !seen.has(layer.name) && seen.add(layer.name));
+  const plans = copper.map((layer, index) => ({
+    name: layer.name,
+    side: index === 0 ? 'top' as const : index === copper.length - 1 && copper.length > 1 ? 'bottom' as const : 'inner' as const,
+    order: index,
+  }));
   const drills = [...new Set(layers.filter(layer => layer.type === 'DRILL').map(layer => layer.name))];
-  return { top: copper[0], bottom: copper.length > 1 ? copper[copper.length - 1] : undefined, drills, innerLayers: Math.max(0, copper.length - 2) };
+  const silkLayers = layers.filter(layer => layer.type === 'SILK_SCREEN').sort((a, b) => a.row - b.row);
+  const midCopper = j.copperRows ? (j.copperRows.min + j.copperRows.max) / 2 : Infinity;
+  const silks = silkLayers.map((layer, index) => ({ name: layer.name, side: layer.row < midCopper ? 'top' as const : 'bottom' as const, order: index }));
+  return { layers: plans, top: plans[0]?.name, bottom: plans.length > 1 ? plans[plans.length - 1].name : undefined, drills, innerLayers: Math.max(0, plans.length - 2), silks };
 }
 interface ComponentLayer { name: string; side: 'top' | 'bottom'; parsed: Components; file: string }
 /** Per toeprint of a component layer (offsets by component): the eda/data net index (-1: none) and the FID mask of its subnet. */
@@ -372,8 +382,8 @@ function fitPlacement(component: ComponentRecord, pkg: EdaPackage | undefined, t
   return best && bestError <= tolerance ? { placement: best, verdict: 'alternate' } : { placement: spec, verdict: 'unverified' };
 }
 
-/** `angle`: counter-clockwise direction of the width in package axes (rotated rectangles). */
-interface Pad { shape: RawPin['shape']; radius: number; width?: number; height?: number; angle?: number; approximated: boolean }
+/** `angle`: counter-clockwise direction of the width in package axes (rotated rectangles). `outline`: contour relative to the pin centre in package axes (mm). */
+interface Pad { shape: RawPin['shape']; radius: number; width?: number; height?: number; angle?: number; approximated: boolean; outline?: Point[] }
 function boundsOf(points: Point[]) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of points) { if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y; if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y; }
@@ -443,7 +453,7 @@ function orientedBox(points: Point[]): { width: number; height: number; angle: n
   if (angle >= 90) { angle -= 90; [width, height] = [height, width]; }
   return { width, height, angle, area: best.area };
 }
-/** Pad size from the first pin outline, in package axes (mm); other contours become their smallest enclosing rectangle (approximated). */
+/** Pad size from the first pin outline, in package axes (mm); other contours keep their exact outline and approximate size fields. */
 function padOf(pin: EdaPin, scale: number): Pad | null {
   const outline = pin.outlines[0];
   if (!outline) return null;
@@ -458,6 +468,8 @@ function padOf(pin: EdaPin, scale: number): Pad | null {
   if (islands.length === 1 && islands[0].circle) return { shape: 'round', radius: islands[0].circle.r * scale, approximated: false };
   const points = islands.flatMap(polygon => polygon.points), box = boundsOf(points);
   const width = (box.maxX - box.minX) * scale, height = (box.maxY - box.minY) * scale;
+  const island = islands.length === 1 ? islands[0] : islands.reduce((best, polygon) => area(polygon.points) > area(best.points) ? polygon : best);
+  const contour = island.points.map(point => ({ x: (point.x - pin.x) * scale, y: (point.y - pin.y) * scale }));
   if (islands.length === 1) {
     const ring = islands[0].points;
     // Every edge horizontal or vertical and the area equal to the bounding box: a rectangle, extra collinear vertices included.
@@ -483,9 +495,9 @@ function padOf(pin: EdaPin, scale: number): Pad | null {
   const box2 = orientedBox(points);
   if (box2 && box2.angle !== 0 && box2.area < 0.95 * (box.maxX - box.minX) * (box.maxY - box.minY)) {
     const w = box2.width * scale, h = box2.height * scale;
-    return { shape: Math.abs(w - h) <= 1e-9 * Math.max(w, h) ? 'square' : 'rect', radius: Math.min(w, h) / 2, width: w, height: h, angle: box2.angle, approximated: true };
+    return { shape: Math.abs(w - h) <= 1e-9 * Math.max(w, h) ? 'square' : 'rect', radius: Math.min(w, h) / 2, width: w, height: h, angle: box2.angle, approximated: true, outline: contour };
   }
-  return { shape: width === height ? 'square' : 'rect', radius: Math.min(width, height) / 2, width, height, approximated: true };
+  return { shape: width === height ? 'square' : 'rect', radius: Math.min(width, height) / 2, width, height, approximated: true, outline: contour };
 }
 function memo<K, V>(cache: Map<K, V>, key: K, make: () => V): V {
   if (cache.has(key)) return cache.get(key)!;
@@ -676,10 +688,19 @@ function model(j: Job, step: string, steps: OdbppStepInfo[], data: StepData, can
         const number = toeprint.name || pin?.name || '';
         const pad = pin ? memo(pads, pin, () => padOf(pin, edaScale)) : null;
         if (pad?.approximated) approximated++;
+        let outline: Point[] | undefined;
+        if (pad?.outline && pin) {
+          const center = fit.placement.apply({ x: pin.x * edaScale, y: pin.y * edaScale });
+          const baseX = pin.x * edaScale, baseY = pin.y * edaScale;
+          outline = pad.outline.map(point => {
+            const placed = fit.placement.apply({ x: baseX + point.x, y: baseY + point.y });
+            return { x: placed.x - center.x, y: placed.y - center.y };
+          });
+        }
         pins.push({
           part: key, number, ...(number ? {} : { numberGenerated: true }), name: number, net, side,
           x: toeprint.x * componentScale, y: toeprint.y * componentScale,
-          ...(pad ? { shape: pad.shape, radius: pad.radius, ...(pad.width === undefined ? {} : { width: pad.width, height: pad.height }), ...(pad.shape === 'round' ? {} : { rotation: fit.placement.orient(pad.angle ?? 0) }) } : {}),
+          ...(pad ? { shape: pad.shape, radius: pad.radius, ...(pad.width === undefined ? {} : { width: pad.width, height: pad.height }), ...(outline ? { outline } : {}), ...(pad.shape === 'round' ? {} : { rotation: fit.placement.orient(pad.angle ?? 0) }) } : {}),
         });
       });
     });
@@ -718,12 +739,14 @@ function model(j: Job, step: string, steps: OdbppStepInfo[], data: StepData, can
     if (!polygons.length) notes.push('The step profile holds no closed surface; the outline is estimated from the components.');
   } else notes.push('The step has no profile file; the outline is estimated from the components.');
 
-  // Copper pads, lines, arcs and drilled holes of the outer copper and drill layers (odbpp-copper.ts). A copper or drill file of this step
+  // Copper pads, lines, arcs, polygons and drilled holes of the outer copper and drill layers (odbpp-copper.ts). A copper or drill file of this step
   // that was not kept (over the layer-file limit) or is not text would leave partial copper, which would mislead: then none is read.
   const plan = copperPlan(j);
   const layerTail = (layer: string, kind: 'features' | 'tools') => `steps/${step}/layers/${layer}/${kind}`;
   const copperTails: string[] = [];
-  for (const layer of new Set([plan.top, plan.bottom])) if (layer) copperTails.push(layerTail(layer, 'features'));
+  for (const layer of plan.layers ?? []) copperTails.push(layerTail(layer.name, 'features'));
+  if (!plan.layers?.length) for (const layer of new Set([plan.top, plan.bottom])) if (layer) copperTails.push(layerTail(layer, 'features'));
+  for (const layer of plan.silks ?? []) copperTails.push(layerTail(layer.name, 'features'));
   for (const layer of plan.drills) copperTails.push(layerTail(layer, 'features'), layerTail(layer, 'tools'));
   const dropped = copperTails.filter(tail => j.tree.auxDropped.includes(`${j.root}${tail}`));
   const unreadable = copperTails.filter(tail => {
@@ -753,7 +776,7 @@ function model(j: Job, step: string, steps: OdbppStepInfo[], data: StepData, can
 
   // English diagnostics, shown through the formatNote catalog entry (parse.warning.formatNote = "{message}") like the other adapters.
   // The copper sentence only describes copper that is in the board data; a board without it keeps the earlier wording.
-  notes.unshift(`ODB++ step "${step}"${j.version ? `, ODB++ ${j.version}` : ''}${j.source ? `, written by ${j.source}` : ''}: components, pins, packages, nets and the profile are read; ${copperKept ? 'copper pads, lines, arcs and drilled holes are kept in the board data and drawn in the board view; silkscreen, mask, paste, inner copper, pours and text are not read' : 'copper features, drills and other layers are not drawn'}.`);
+  notes.unshift(`ODB++ step "${step}"${j.version ? `, ODB++ ${j.version}` : ''}${j.source ? `, written by ${j.source}` : ''}: components, pins, packages, nets and the profile are read; ${copperKept ? 'copper pads, lines, arcs, polygons, drills and silkscreen are kept in the board data and drawn in the board view; mask, paste and text are not read' : 'copper features, drills and other layers are not drawn'}.`);
   if (candidates.length > 1) notes.push(`The product model has ${candidates.length} steps with components (${list(candidates.map(candidate => candidate.name))}); "${step}" (the most components) was read. Another step can be chosen.`);
   if (data.info.childSteps.length) notes.push(`Step "${step}" nests other steps (${list(data.info.childSteps)}); only its own components are shown, the nested instances are not expanded.`);
   if (j.rootCount > 1) notes.push(`The archive holds ${j.rootCount} product models; "${j.root.replace(/\/$/, '') || '(archive root)'}" was read.`);
@@ -779,7 +802,7 @@ function model(j: Job, step: string, steps: OdbppStepInfo[], data: StepData, can
   if (missingPins) notes.push(`${missingPins} toeprint(s) reference a package pin that does not exist; those pads have no size.`);
   if (alternate) notes.push(`${alternate} component(s): the file's rotation and mirror flag did not reproduce the pin positions with the specification's placement (rotate clockwise, then mirror X); the package geometry was placed with the rotation/mirror combination that does (pin positions themselves come from the TOP records).`);
   if (unverified) notes.push(`${unverified} component(s): no rotation/mirror combination reproduces the pin positions from the package; bodies and pad orientations of these parts may be off.`);
-  if (approximated) notes.push(`${approximated} pad(s) whose contour is neither a circle nor a rectangle (rounded, oval, chamfered or custom shapes) are drawn as their smallest enclosing rectangle.`);
+  if (approximated) notes.push(`${approximated} pad(s) whose contour is neither a circle nor a rectangle (rounded, oval, chamfered or custom shapes) are drawn from their ODB++ outline.`);
   if (droppedOutlines) notes.push(`${droppedOutlines} component bodies were not drawn: the placed outline point budget (${MAX_PLACED_OUTLINE_POINTS}) was reached.`);
   if (j.tree.unsafePaths) notes.push(`${j.tree.unsafePaths} archive entries with absolute, drive-letter or parent-directory (..) paths were ignored.`);
   if (j.tree.links) notes.push(`${j.tree.links} link entries in the archive were skipped (links are never followed).`);
@@ -791,6 +814,7 @@ function model(j: Job, step: string, steps: OdbppStepInfo[], data: StepData, can
   const board = buildBoard({ name: j.name, data: new Uint8Array(0) }, { format: ODBPP_FORMAT, unitsToMm: 1, parts, pins, outlines, warnings: notes.map(note) });
   board.name = j.name;
   if (copperResult.copper) board.copper = copperResult.copper;
+  if (copperResult.silk) board.silk = copperResult.silk;
   const units: Record<string, OdbUnits> = {};
   for (const [file, value] of Object.entries(declared)) if (file.startsWith(base)) units[file] = value;
   return { board, step, steps, container: j.container, root: j.root.replace(/\/$/, ''), layers: j.matrix?.layers ?? [], units, ...(j.source ? { source: j.source } : {}), ...(j.version ? { version: j.version } : {}), components: infos };

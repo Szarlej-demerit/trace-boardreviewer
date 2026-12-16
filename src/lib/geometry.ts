@@ -2,7 +2,7 @@
 export interface Point2 { x: number; y: number }
 export interface Bounds2 { minX: number; minY: number; maxX: number; maxY: number }
 interface PadGeometry extends Point2 {
-  shape: 'round' | 'rect' | 'square'; radius: number; width?: number; height?: number; rotation?: number;
+  shape: 'round' | 'rect' | 'square'; radius: number; width?: number; height?: number; rotation?: number; outline?: readonly Point2[];
 }
 export interface ViewTransform {
   /** Canonical board coordinate at the centre of the viewport. */
@@ -26,6 +26,17 @@ export const containsPoint = (b: Bounds2, p: Point2) =>
 
 /** Physical pad bounds, with an optional display-only radius for zero-size markers. */
 export function padBounds(pad: PadGeometry, markerRadius = 0): Bounds2 {
+  if (pad.outline && pad.outline.length >= 3) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const point of pad.outline) {
+      minX = Math.min(minX, pad.x + point.x); minY = Math.min(minY, pad.y + point.y);
+      maxX = Math.max(maxX, pad.x + point.x); maxY = Math.max(maxY, pad.y + point.y);
+    }
+    return {
+      minX: Math.min(minX, pad.x - markerRadius), minY: Math.min(minY, pad.y - markerRadius),
+      maxX: Math.max(maxX, pad.x + markerRadius), maxY: Math.max(maxY, pad.y + markerRadius),
+    };
+  }
   let halfWidth = pad.radius, halfHeight = pad.radius;
   if (pad.shape !== 'round' && (pad.width || pad.height)) {
     const w = (pad.width ?? pad.radius * 2) / 2, h = (pad.height ?? pad.radius * 2) / 2;
@@ -39,6 +50,15 @@ export function padBounds(pad: PadGeometry, markerRadius = 0): Bounds2 {
 
 /** Distance from a point to the real pad edge; rotation never changes hit coordinates. */
 export function padHitDistance(point: Point2, pad: PadGeometry): number {
+  if (pad.outline && pad.outline.length >= 3) {
+    const local = { x: point.x - pad.x, y: point.y - pad.y };
+    if (pointInPolygon(local, pad.outline)) return 0;
+    let best = Infinity;
+    for (let index = 0, previous = pad.outline.length - 1; index < pad.outline.length; previous = index++) {
+      best = Math.min(best, pointToSegmentDistance(local, pad.outline[previous], pad.outline[index]));
+    }
+    return best;
+  }
   if (pad.shape === 'round' || !(pad.width || pad.height)) return Math.max(0, distance(point, pad) - pad.radius);
   const angle = (pad.rotation ?? 0) * Math.PI / 180;
   const c = Math.cos(angle), s = Math.sin(angle);

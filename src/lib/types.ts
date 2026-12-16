@@ -8,7 +8,7 @@ import type { StepName } from './library/devices/catalogue';
 
 export type { Language, ParseIssue };
 export type BoardSide = 'top' | 'bottom' | 'both';
-export type ViewSide = 'top' | 'bottom';
+export type ViewSide = 'top' | 'bottom' | 'all';
 export interface Point { x: number; y: number }
 export interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
 export interface BoardPin extends Point {
@@ -27,6 +27,8 @@ export interface BoardPin extends Point {
   height?: number;
   /** Counter-clockwise degrees in canonical Y-up coordinates; dimensions remain local. */
   rotation?: number;
+  /** Exact pad contour relative to (x, y) in board axes (mm), from files that give the real pad outline. Overrides shape/width/height for drawing and bounds. */
+  outline?: Point[];
 }
 export interface BoardComponent {
   /** Session-local handle (numbered by the parser); never persist it. Notes use the reference keys of note-keys.ts. */
@@ -59,23 +61,64 @@ export interface Board {
   legacyPositionalNotesUnsafe?: true;
   /** Copper and drill data (ODB++ only today). Absent when the file has none; drawn by the board view (board-copper.ts). Same mm frame as components and pins. */
   copper?: BoardCopper;
+  /** Silkscreen strokes and filled areas of the top and bottom sides (ODB++ only today). */
+  silk?: BoardSilk;
+  /** Layer visibility chosen in the left panel; every layer is visible when a key is absent. */
+  layerVisibility?: BoardLayerVisibility;
 }
-/** Copper pads, track lines and arcs of the top and bottom copper layers, and drilled holes. Pours and text are not read. */
+export interface BoardLayerVisibility {
+  components: { top: boolean; bottom: boolean };
+  copper: Readonly<Record<string, boolean>>;
+  silkscreen: Readonly<Record<string, boolean>>;
+}
+export type CopperLayerSide = 'top' | 'bottom' | 'inner';
+export interface CopperLayerInfo {
+  id: string;
+  name: string;
+  side: CopperLayerSide;
+  /** Position in the copper stack, 0 = top. */
+  order: number;
+}
+export interface SilkLayerInfo {
+  id: string;
+  name: string;
+  side: 'top' | 'bottom';
+  order: number;
+}
+/** Copper pads, track lines, arcs and filled polygons (pours) of all copper layers, and drilled holes. Text is not read. */
 export interface BoardCopper {
   pads: CopperPad[];
   lines: CopperLine[];
   arcs: CopperArc[];
+  /** Filled copper surfaces (pours), islands with their cutouts. */
+  polygons: CopperPolygon[];
   holes: DrillHole[];
+  /** All copper layers in stack order (matrix rows), top to bottom. */
+  layers?: CopperLayerInfo[];
 }
-export type CopperSide = 'top' | 'bottom';
+/** Silkscreen lines, arcs and filled shapes per side; layer identifies the source silkscreen layer. */
+export interface BoardSilk {
+  lines: CopperLine[];
+  arcs: CopperArc[];
+  polygons: CopperPolygon[];
+  layers?: SilkLayerInfo[];
+}
+/** A copper side: 'both' is an inner layer, visible from either side of the board. */
+export type CopperSide = 'top' | 'bottom' | 'both';
 export interface CopperPad {
   side: CopperSide;
+  /** Copper layer id (matrix layer name), when the file names its layers. */
+  layer?: string;
+  /** Net name of the copper feature, when the file maps it to a net. */
+  net?: string;
   x: number;
   y: number;
-  shape: 'round' | 'square' | 'rect' | 'oval';
+  shape: 'round' | 'square' | 'rect' | 'oval' | 'roundrect';
   /** Size along the pad's own axes before rotation, mm (a round pad has equal width and height: its diameter). */
   width: number;
   height: number;
+  /** Corner radius of a roundrect pad, mm. */
+  cornerRadius?: number;
   /**
    * Counter-clockwise degrees in canonical Y-up coordinates (the pin convention). The file's angle is clockwise and its mirror is applied
    * after the turn; the parser folds both in (odbpp-copper.ts traceAngle) and does not rotate or mirror the shape itself.
@@ -84,8 +127,18 @@ export interface CopperPad {
   /** The file marks the pad as mirrored (ODB++ orientation code 9). */
   mirrored: boolean;
 }
-export interface CopperLine { side: CopperSide; x1: number; y1: number; x2: number; y2: number; width: number }
-export interface CopperArc { side: CopperSide; x1: number; y1: number; x2: number; y2: number; cx: number; cy: number; width: number; clockwise: boolean }
+export interface CopperLine { side: CopperSide; layer?: string; net?: string; x1: number; y1: number; x2: number; y2: number; width: number }
+export interface CopperArc { side: CopperSide; layer?: string; net?: string; x1: number; y1: number; x2: number; y2: number; cx: number; cy: number; width: number; clockwise: boolean }
+/** One filled copper polygon (a pour island, or a silkscreen area): a closed outer ring and optional cutout rings, all in canonical mm. */
+export interface CopperPolygon {
+  side: CopperSide;
+  layer?: string;
+  net?: string;
+  /** Closed outer ring without the repeated closing point. */
+  points: Point[];
+  /** Closed cutout rings inside the outer ring, without the repeated closing point. */
+  holes?: Point[][];
+}
 export interface DrillHole {
   x: number;
   y: number;

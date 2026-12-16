@@ -90,7 +90,7 @@ export interface BoardIndex {
 }
 
 const push = <K, V>(map: Map<K, V[]>, key: K, value: V): void => { const list = map.get(key); if (list) list.push(value); else map.set(key, [value]); };
-const onSide = (item: { side: string }, side: ViewSide) => item.side === side || item.side === 'both';
+const onSide = (item: { side: string }, side: ViewSide) => side === 'all' || item.side === side || item.side === 'both';
 const EMPTY_PINS: readonly BoardPin[] = Object.freeze([]);
 
 const distinctNets = (pins: readonly BoardPin[]): string[] => {
@@ -167,10 +167,11 @@ export function buildBoardIndex(board: Board): BoardIndex {
   for (const component of componentById.values()) kinds.set(component.id, classifyComponent(component).kind);
 
   const bucket = () => ({ components: [] as BoardComponent[], pins: [] as BoardPin[], netPins: new Map<string, { pins: BoardPin[]; components: Set<string> }>() });
-  const top = bucket(), bottom = bucket();
+  const top = bucket(), bottom = bucket(), all = bucket();
   for (const component of board.components) {
     if (onSide(component, 'top')) top.components.push(component);
     if (onSide(component, 'bottom')) bottom.components.push(component);
+    all.components.push(component);
   }
   const place = (side: ReturnType<typeof bucket>, pin: BoardPin) => {
     side.pins.push(pin);
@@ -181,9 +182,10 @@ export function buildBoardIndex(board: Board): BoardIndex {
   for (const pin of board.pins) {
     if (onSide(pin, 'top')) place(top, pin);
     if (onSide(pin, 'bottom')) place(bottom, pin);
+    place(all, pin);
   }
   const freezeBucket = (side: ReturnType<typeof bucket>): SideBucket => Object.freeze({ components: Object.freeze(side.components), pins: Object.freeze(side.pins), netPins: side.netPins });
-  const sides = Object.freeze({ top: freezeBucket(top), bottom: freezeBucket(bottom) });
+  const sides = Object.freeze({ top: freezeBucket(top), bottom: freezeBucket(bottom), all: freezeBucket(all) });
 
   // Pads per net name over both sides, built on the first net lookup (selecting a net, the inspector's net section).
   let netPinsAll: Map<string, BoardPin[]> | null = null;
@@ -207,10 +209,11 @@ export function buildBoardIndex(board: Board): BoardIndex {
 
   const ordered = new Map<string, readonly BoardComponent[]>();
   const componentsInOrder = (side?: ViewSide): readonly BoardComponent[] => {
-    const key = side ?? 'all';
+    const every = side === undefined || side === 'all';
+    const key = every ? '*' : side;
     let list = ordered.get(key);
     if (!list) {
-      if (side === undefined) {
+      if (every) {
         // The component list's order: natural reference order, then id (code units).
         const collator = naturalCollator();
         list = Object.freeze(board.components.slice().sort((a, b) => collator.compare(a.ref, b.ref) || (a.id < b.id ? -1 : 1)));
