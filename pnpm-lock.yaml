@@ -8,7 +8,7 @@ overrides:
   global-agent@<4: ^4.1.3
 
 patchedDependencies:
-  app-builder-lib@26.15.3: fb4d2faf53597e8007c7547e77e37b95b97e6fd9e04e35781796edcc12210342
+  app-builder-lib@26.15.3: c5bf05957f2fb6a877c25dd1a2b8a7d891a57b88a603dea41d7b83db005382a6
 
 importers:
 
@@ -2166,7 +2166,7 @@ snapshots:
 
   anynum@1.0.1: {}
 
-  app-builder-lib@26.15.3(patch_hash=fb4d2faf53597e8007c7547e77e37b95b97e6fd9e04e35781796edcc12210342)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0):
+  app-builder-lib@26.15.3(patch_hash=c5bf05957f2fb6a877c25dd1a2b8a7d891a57b88a603dea41d7b83db005382a6)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0):
     dependencies:
       '@electron/asar': 3.4.1
       '@electron/fuses': 1.8.0
@@ -2403,7 +2403,7 @@ snapshots:
 
   dmg-builder@26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0):
     dependencies:
-      app-builder-lib: 26.15.3(patch_hash=fb4d2faf53597e8007c7547e77e37b95b97e6fd9e04e35781796edcc12210342)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
+      app-builder-lib: 26.15.3(patch_hash=c5bf05957f2fb6a877c25dd1a2b8a7d891a57b88a603dea41d7b83db005382a6)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
       builder-util: 26.15.3(supports-color@7.2.0)
       fs-extra: 10.1.0
       js-yaml: 4.3.2
@@ -2433,7 +2433,7 @@ snapshots:
 
   electron-builder-squirrel-windows@26.15.3(dmg-builder@26.15.3)(supports-color@7.2.0):
     dependencies:
-      app-builder-lib: 26.15.3(patch_hash=fb4d2faf53597e8007c7547e77e37b95b97e6fd9e04e35781796edcc12210342)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
+      app-builder-lib: 26.15.3(patch_hash=c5bf05957f2fb6a877c25dd1a2b8a7d891a57b88a603dea41d7b83db005382a6)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
       builder-util: 26.15.3(supports-color@7.2.0)
       electron-winstaller: 5.4.0(supports-color@7.2.0)
     transitivePeerDependencies:
@@ -2442,7 +2442,7 @@ snapshots:
 
   electron-builder@26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0):
     dependencies:
-      app-builder-lib: 26.15.3(patch_hash=fb4d2faf53597e8007c7547e77e37b95b97e6fd9e04e35781796edcc12210342)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
+      app-builder-lib: 26.15.3(patch_hash=c5bf05957f2fb6a877c25dd1a2b8a7d891a57b88a603dea41d7b83db005382a6)(dmg-builder@26.15.3)(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
       builder-util: 26.15.3(supports-color@7.2.0)
       builder-util-runtime: 9.7.0(supports-color@7.2.0)
       chalk: 4.1.2

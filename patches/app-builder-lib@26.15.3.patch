@@ -58,3 +58,22 @@ index e5436bb0f810058b52e15ce65b3d256f86dabc6f..fa3ae030eddbf91122faed95b8086306
 +    Goto traceCleanupRetry
 +  traceCleanupDone:
  SectionEnd
+diff --git a/out/util/normalizePackageData.js b/out/util/normalizePackageData.js
+--- a/out/util/normalizePackageData.js
++++ b/out/util/normalizePackageData.js
+@@ -146,11 +146,15 @@
+     function fixVersionField(data) {
+         const loose = true;
+         if (!data.version) {
+             data.version = "";
+             return true;
+         }
++        // TRACE Boardviewer patch: accept a labelled development revision such as 1.3.3_dev1 and keep its exact text.
++        if (!semver.valid(data.version, loose) && /^\d+\.\d+\.\d+_[0-9A-Za-z._-]+$/.test(data.version)) {
++            return true;
++        }
+         if (!semver.valid(data.version, loose)) {
+             throw new Error(`Invalid version: "${data.version}"`);
+         }
+         data.version = semver.clean(data.version, loose);
+         return true;
