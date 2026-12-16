@@ -110,10 +110,11 @@ within the container's budgets (64 MiB unpacked, 4,096 entries, at most 64 board
 entries above 1 MiB, size and CRC-32 checked) and dispatches it like a file of its own. Archives inside archives are not
 opened, unsafe names and `__MACOSX` metadata are ignored, and nothing is written to disk.
 
-A format that is itself an archive (an ODB++ job or an EasyEDA Pro project in a ZIP) is a board adapter, not a
-container: its sniff recognizes the archive by its first member names (the local header at offset 0 carries the first
-name) and returns more than the ZIP container's 60, so it receives the whole archive. It can list and read the members
-with `readZip` from `src/lib/formats/zip.ts`, which applies the same bounded inflate.
+A format that is itself an archive (an ODB++ job in a ZIP, TAR or RAR, or an EasyEDA Pro project in a ZIP) is a board
+adapter, not a container: its sniff recognizes the archive by its member names in the head (ZIP local headers, tar headers
+in a bounded inflate, RAR block headers) and returns more than the ZIP container's 60, so it receives the whole archive.
+ZIP members are listed and read with `readZip` from `src/lib/formats/zip.ts`, which applies the same bounded inflate; ODB++
+also reads tar, gzip, compress and RAR containers.
 
 ## 5. Sniff-only identification (`sniffBoard`)
 

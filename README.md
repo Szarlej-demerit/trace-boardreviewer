@@ -27,11 +27,11 @@ Open a boardview or PCB file (KiCad, EAGLE, selected Allegro/Altium layouts and 
 | ✓ | GenCAD 1.4, KiCad PCB, EAGLE board XML, Altium PcbDoc, EasyEDA Pro | Selected documented variants; see the full table for exact coverage. |
 | ✓ | Landrex/TestLink BRD, TOPTEST BRD2, Honhan BDV, BVR, ASC companion trio | Supported variants and geometry estimates are listed in the full table. |
 | ✓ | Jet BV, BV2, TVW, FZ/CAE, Unisoft F2B, Mentor Neutral, Tebo ICT, Fabmaster FARC/FAZ | Selected documented variants; companion and geometry limits apply. |
-| ✓ | KiCad, EAGLE and Altium schematics; PDFs and images | Offline viewing and search; scanned-PDF OCR is optional and English-only. |
+| ✓ | KiCad, EAGLE, Altium and EDIF schematics; PDFs and images | Offline viewing and search; scanned-PDF OCR is optional and English-only. |
 | ⚠ | Native Cadence Allegro BRD | Selected layouts; up to 240 MiB and 4 million declared objects. Other layouts are refused. |
 | ⚠ | Samsung CAD; CAST CST | Samsung scale/dialects are not fully established; CST imports documented component layers only. |
 | ⚠ | IPC-2581; IPC-D-356 | Checked with open-design files written by KiCad 9 `kicad-cli`; vendor writers are unverified. |
-| ⚠ | ODB++ | Open-design files written by KiCad 9 `kicad-cli`; selected copper pads, lines, arcs and drilled holes are displayed, but pours and text are not read. |
+| ⚠ | ODB++ | Open-design files written by KiCad 9 `kicad-cli`; selected copper pads, lines, arcs, pours and drilled holes from all copper/silkscreen layers are displayed and RAR 4/5 archives open, but text is not read. |
 | ⚠ | HyperLynx, Fabmaster FATF, EasyEDA Standard, CSV/TSV, ZIP, XZZ | Draft or selected-subset support; encrypted XZZ needs a session key. |
 | ✗ | Native PADS SDB, BRD_V1.0 encoded boards, VS2 listings, Gerber as a complete board | Recognized with an explanation but not imported as a complete electrical board. |
 | ✗ | PCB editing and copper routing | Not provided. |
@@ -71,7 +71,7 @@ The update check is off until you choose it at the first start. When it is on, T
 
 - **Large boards:** zoom and pan are faster. In a synthetic benchmark on a graphics card (median of three runs), the 95th-percentile zoom frame time fell by 35% at 100,000 pins and by 44% at 250,000 pins, and the pan frame time by 32% and 24%.
 - **EasyEDA Pro:** V3 projects are read with their components, pads, nets and board outline, and `.epro2` projects can be picked in the open dialog. Bottom-side parts are now rotated correctly at every angle. A project that cannot be read is refused, and the message names the reason.
-- **ODB++ copper:** copper pads, copper lines, arcs and drilled holes are drawn in the 2D board view, with the copper's rotation and mirror applied. Copper pours and text are still not read.
+- **ODB++ copper and silkscreen:** copper pads (including rounded rectangles, with their orientation), copper lines, arcs, filled polygons (pours) and drilled holes from all copper layers, plus silkscreen lines, arcs and shapes, are drawn in the 2D board view. Component pads keep their real contours from the ODB++ data. Top and Bottom views show only that side's components, silkscreen and outermost copper layer; the All view shows all layers together. The left panel has visibility toggles for Components (Top), Components (Bottom), each copper layer and each silkscreen layer, and every copper layer is drawn in its own colour. Text is still not read.
 - **In-app bug report:** describe a problem, review the exact preview of what will be sent, and send it explicitly through a separate receiver. Drafts can be kept locally.
 - **Accessibility:** a visible focus ring on the board, catalogue labels for three accessible controls, and a 3:1 contrast for control borders.
 - **Settings file:** a settings file locked by another program no longer delays the start, and its state is shown as a persistent notice. If it is locked while the app runs, a notice appears and the change is saved once the file is writable again.
