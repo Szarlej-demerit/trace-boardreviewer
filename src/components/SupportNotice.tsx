@@ -18,7 +18,7 @@ import type { SupportStatus } from '../lib/types';
  * Opening a link sends an id ('stripe' | 'kofi') to the main process (window.traceDesktop.openSupportLink); the URLs are constants
  * in electron/main.cjs. The pure logic (allow-list, hourly claim, request flow) is in src/lib/support-notice.ts.
  */
-export default function SupportNotice({ ready, blocked = false, errorOpen = false, suppressed = false, requested = 0, t, open, onShown, onSettled, onVerified, onReportBug }: { ready: boolean; blocked?: boolean; errorOpen?: boolean; suppressed?: boolean; requested?: number; t: Translator; open?: SupportLinkOpener; onShown?: () => void; onSettled?: () => void; onVerified?: (value: SupportStatus) => void; onReportBug?: () => void }) {
+export default function SupportNotice({ ready, blocked = false, errorOpen = false, suppressed = false, requested = 0, automatic = true, t, open, onShown, onSettled, onVerified, onReportBug }: { ready: boolean; blocked?: boolean; errorOpen?: boolean; suppressed?: boolean; requested?: number; automatic?: boolean; t: Translator; open?: SupportLinkOpener; onShown?: () => void; onSettled?: () => void; onVerified?: (value: SupportStatus) => void; onReportBug?: () => void }) {
   const [visible, setVisible] = useState(false);
   const settled = useRef(onSettled);
   settled.current = onSettled;
@@ -34,6 +34,7 @@ export default function SupportNotice({ ready, blocked = false, errorOpen = fals
     }
   }, [ready, blocked, errorOpen, suppressed, requested]);
   useEffect(() => {
+    if (!automatic) { settled.current?.(); return; }
     if (!ready || visible || suppressed) return;
     const tick = () => {
       // Reminders wait for active work, other dialogs and open error notices; returning to the app produces at most one reminder, never a backlog.
@@ -46,7 +47,7 @@ export default function SupportNotice({ ready, blocked = false, errorOpen = fals
     tick();
     const timer = setInterval(tick, 60_000);
     return () => clearInterval(timer);
-  }, [ready, blocked, errorOpen, visible, suppressed]);
+  }, [automatic, ready, blocked, errorOpen, visible, suppressed]);
   // An error notice arrived while the dialog is open: it yields at once and records nothing. The record goes back to what it was before the
   // dialog was shown, so the same reminder is due again when the error closes (the effects above run again then).
   useEffect(() => {

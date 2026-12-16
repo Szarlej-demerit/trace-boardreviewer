@@ -1,0 +1,1 @@
+- The "TRACE is free and stays free" support reminder is now off by default. Settings has a new "Support reminder" switch (off unless enabled) that turns the automatic startup and hourly reminder back on; the top bar heart button still opens it manually.

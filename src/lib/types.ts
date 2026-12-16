@@ -208,6 +208,8 @@ export interface AppSettings {
   motion: boolean;
   showLabels: boolean;
   showConnections: boolean;
+  /** Show the automatic "TRACE is free and stays free" support reminder at startup and hourly. Off by default. */
+  supportNotice: boolean;
   /** Ask GitHub once per launch whether a newer release exists (a notification only, nothing is installed). Off by default; profiles saved before this setting existed get false. */
   updateCheck: boolean;
   /** The first-start question about updateCheck has been answered or skipped. Asked once, never again. */

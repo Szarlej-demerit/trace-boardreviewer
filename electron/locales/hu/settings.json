@@ -13,6 +13,8 @@
   "settings.labelsHint": "A nagyításhoz igazodó referenciajelölések",
   "settings.connections": "Kapcsolati segédvonalak",
   "settings.connectionsHint": "Egyenes vonalak a kiválasztott pin és a net padjai között",
+  "settings.supportNotice": "Támogatási emlékeztető",
+  "settings.supportNoticeHint": "A \"TRACE ingyenes és az is marad\" emlékeztető megjelenítése indításkor és óránként",
   "settings.autosave": "A beállítások automatikusan mentődnek.",
   "settings.noSandbox.title": "Linux: indítás sandbox nélkül",
   "settings.noSandbox.hint": "Ha a „Ne kérdezd újra” választást kérted, a TRACE nem kérdez rá újra. A visszavonás a következő indításkor lép életbe.",

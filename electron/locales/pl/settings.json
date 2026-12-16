@@ -13,6 +13,8 @@
   "settings.labelsHint": "Oznaczenia skalowane wraz z powiększeniem",
   "settings.connections": "Linie pomocnicze połączeń",
   "settings.connectionsHint": "Proste linie od wybranego pinu do padów jego sieci",
+  "settings.supportNotice": "Przypomnienie o wsparciu",
+  "settings.supportNoticeHint": "Pokazuj przypomnienie \"TRACE jest darmowe i takie pozostanie\" przy starcie i co godzinę",
   "settings.autosave": "Ustawienia zapisują się automatycznie.",
   "settings.noSandbox.title": "Linux: uruchomienie bez piaskownicy",
   "settings.noSandbox.hint": "Jeśli wybrano „Nie pytaj ponownie”, TRACE nie będzie pytać ponownie. Cofnięcie działa od następnego uruchomienia.",

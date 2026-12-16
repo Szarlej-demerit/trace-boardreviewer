@@ -53,7 +53,7 @@ const MAX_INFLIGHT_READ_BYTES = 2 * MAX_BOARD_BYTES;
 const MAX_RECENTS = 12;
 const MAX_READ_CANDIDATES = 64;
 const DEFAULT_SETTINGS = Object.freeze({
-  theme: 'dark', layout: 'workshop', motion: true, showLabels: true, showConnections: true, updateCheck: false, updateCheckAsked: false,
+  theme: 'dark', layout: 'workshop', motion: true, showLabels: true, showConnections: true, supportNotice: false, updateCheck: false, updateCheckAsked: false,
 });
 // Support notice (shown on every start, see src/components/SupportNotice.tsx) and the heart button of the top bar. The links (Stripe, Ko-fi and
 // the support page of the project website) live HERE and nowhere else in the desktop app: the renderer sends an id over
@@ -369,6 +369,7 @@ const exactBytes = (buffer) => (buffer.byteOffset === 0 && buffer.buffer.byteLen
 function settingsValue(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       (value.language !== undefined && !i18n.isLanguage(value.language)) ||
+      (value.supportNotice !== undefined && typeof value.supportNotice !== 'boolean') ||
       (value.updateCheck !== undefined && typeof value.updateCheck !== 'boolean') ||
       (value.updateCheckAsked !== undefined && typeof value.updateCheckAsked !== 'boolean') ||
       !['dark', 'light', 'system'].includes(value.theme) ||
@@ -380,6 +381,7 @@ function settingsValue(value) {
     // A caller that does not know about languages keeps the current one.
     language: value.language ?? locale, theme: value.theme, layout: value.layout, motion: value.motion,
     showLabels: value.showLabels, showConnections: value.showConnections,
+    supportNotice: value.supportNotice ?? config.settings.supportNotice,
     // A caller that predates the update check keeps the current choice.
     updateCheck: value.updateCheck ?? config.settings.updateCheck,
     // The first-start question (see src/components/UpdateNotice.tsx) is answered once; a caller that predates it keeps the answer.
@@ -396,6 +398,7 @@ function storedSettings(stored, language) {
     theme: field('theme', (value) => ['dark', 'light', 'system'].includes(value)),
     layout: field('layout', (value) => ['workshop', 'focus'].includes(value)),
     motion: field('motion', flag), showLabels: field('showLabels', flag), showConnections: field('showConnections', flag),
+    supportNotice: field('supportNotice', flag),
     // Profiles saved before the update check have no such field: they get the default (off), and the first start asks once.
     updateCheck: field('updateCheck', flag),
     updateCheckAsked: field('updateCheckAsked', flag),

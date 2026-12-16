@@ -13,6 +13,8 @@
   "settings.labelsHint": "Riferimenti che si adattano allo zoom",
   "settings.connections": "Linee ausiliarie di connessione",
   "settings.connectionsHint": "Linee rette tra il pin selezionato e i pad del suo net",
+  "settings.supportNotice": "Promemoria di supporto",
+  "settings.supportNoticeHint": "Mostra il promemoria \"TRACE è gratuito e resta tale\" all'avvio e ogni ora",
   "settings.autosave": "Le impostazioni vengono salvate automaticamente.",
   "settings.noSandbox.title": "Linux: avvio senza sandbox",
   "settings.noSandbox.hint": "Se hai scelto «Non chiedere più», TRACE non lo chiederà più. La revoca ha effetto al prossimo avvio.",

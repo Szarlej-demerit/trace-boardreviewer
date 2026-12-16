@@ -13,6 +13,8 @@
   "settings.labelsHint": "Označenia súčiastok, ktoré sa prispôsobujú priblíženiu",
   "settings.connections": "Pomocné čiary spojení",
   "settings.connectionsHint": "Priame čiary medzi vybraným pinom a padmi jeho siete",
+  "settings.supportNotice": "Pripomienka podpory",
+  "settings.supportNoticeHint": "Zobrazovať pripomienku \"TRACE je zadarmo a zostane\" pri štarte a každú hodinu",
   "settings.autosave": "Nastavenia sa ukladajú automaticky.",
   "settings.noSandbox.title": "Linux: spustenie bez sandboxu",
   "settings.noSandbox.hint": "Ak ste zvolili „Už nepýtať”, TRACE sa znova nepýta. Zrušenie platí od ďalšieho spustenia.",

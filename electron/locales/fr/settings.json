@@ -13,6 +13,8 @@
   "settings.labelsHint": "Repères qui s’adaptent au zoom",
   "settings.connections": "Guides de connexion",
   "settings.connectionsHint": "Lignes droites entre la broche sélectionnée et les pastilles de son réseau",
+  "settings.supportNotice": "Rappel de soutien",
+  "settings.supportNoticeHint": "Afficher le rappel \"TRACE est gratuit et le reste\" au démarrage et toutes les heures",
   "settings.autosave": "Les paramètres sont enregistrés automatiquement.",
   "settings.noSandbox.title": "Linux : démarrage sans bac à sable",
   "settings.noSandbox.hint": "Si vous avez choisi « Ne plus demander », TRACE ne demandera plus. Le retrait prend effet au prochain démarrage.",

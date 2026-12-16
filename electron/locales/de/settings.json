@@ -13,6 +13,8 @@
   "settings.labelsHint": "Bezeichner, die mit dem Zoom skalieren",
   "settings.connections": "Hilfslinien für Verbindungen",
   "settings.connectionsHint": "Gerade Linien zwischen dem gewählten Pin und den Pads seines Netzes",
+  "settings.supportNotice": "Spendenhinweis",
+  "settings.supportNoticeHint": "Erinnerung \"TRACE ist kostenlos und bleibt es\" beim Start und stündlich anzeigen",
   "settings.autosave": "Einstellungen werden automatisch gespeichert.",
   "settings.noSandbox.title": "Linux: Start ohne Sandbox",
   "settings.noSandbox.hint": "Wenn Sie „Nicht mehr fragen” gewählt haben, fragt TRACE nicht erneut. Das Zurücknehmen wirkt beim nächsten Start.",

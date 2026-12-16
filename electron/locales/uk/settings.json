@@ -13,6 +13,8 @@
   "settings.labelsHint": "Позначення, що змінюють розмір разом із масштабом",
   "settings.connections": "Допоміжні лінії з'єднань",
   "settings.connectionsHint": "Прямі лінії від вибраного піна до падів його ланцюга",
+  "settings.supportNotice": "Нагадування про підтримку",
+  "settings.supportNoticeHint": "Показувати нагадування \"TRACE безкоштовний і залишається таким\" під час запуску та щогодини",
   "settings.autosave": "Налаштування зберігаються автоматично.",
   "settings.noSandbox.title": "Linux: запуск без пісочниці",
   "settings.noSandbox.hint": "Якщо ви обрали «Більше не питати», TRACE більше не питатиме. Скасування діє з наступного запуску.",

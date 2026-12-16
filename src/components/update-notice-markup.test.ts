@@ -142,7 +142,7 @@ describe('SettingsDialog with and without the desktop bridge', () => {
     vi.stubGlobal('document', { activeElement: null });
     vi.stubGlobal('window', traceDesktop === undefined ? {} : { traceDesktop });
   };
-  const settings = (over: Partial<AppSettings> = {}): AppSettings => ({ language: 'en', theme: 'dark', layout: 'workshop', motion: true, showLabels: true, showConnections: true, updateCheck: true, ...over });
+  const settings = (over: Partial<AppSettings> = {}): AppSettings => ({ language: 'en', theme: 'dark', layout: 'workshop', motion: true, showLabels: true, showConnections: true, supportNotice: false, updateCheck: true, ...over });
   const dialog = (lang: Language, over: Partial<AppSettings> = {}): string => {
     const ui: UiContextValue = { t: createTranslator(lang), fmt: createFormatters(lang), language: lang, text: () => '', copy: () => undefined };
     return renderToStaticMarkup(createElement(UiContext.Provider, { value: ui }, createElement(SettingsDialog, { settings: settings({ language: lang, ...over }), onUpdate: () => undefined, onClose: () => undefined })));
@@ -152,7 +152,7 @@ describe('SettingsDialog with and without the desktop bridge', () => {
   it.each(LANGUAGES)('%s: with the desktop bridge the update switch and the Check now row follow the other three switches', (lang) => {
     stubPage(createFakeDesktop());
     const html = dialog(lang);
-    expect(switches(html)).toBe(4);
+    expect(switches(html)).toBe(5);
     expect(html).toContain(`<strong>${encode(catalog(lang)[UPDATE_KEYS.setting])}</strong><small>${encode(catalog(lang)[UPDATE_KEYS.settingHint])}</small>`);
     expect(textOf(html, /data-testid="update-check-now"[^>]*>([^<]*)<\/button>/)).toBe(catalog(lang)[UPDATE_KEYS.checkNow]);
     const connections = html.indexOf(`<strong>${encode(catalog(lang)['settings.connections'])}</strong>`);
@@ -169,15 +169,15 @@ describe('SettingsDialog with and without the desktop bridge', () => {
   it('without the desktop bridge (browser development mode) neither the switch nor the button is rendered', () => {
     stubPage();
     const html = dialog('en');
-    expect(switches(html)).toBe(3);
+    expect(switches(html)).toBe(4);
     expect(html).not.toMatch(/update-check|Check now|Check for updates/);
   });
 
   it('an older preload without the update calls hides them as well', () => {
     const { checkForUpdates: _check, openUpdatePage: _open, ...older } = createFakeDesktop();
     stubPage(older);
-    expect(switches(dialog('en'))).toBe(3);
+    expect(switches(dialog('en'))).toBe(4);
     stubPage({ ...older, checkForUpdates: async () => ({ status: 'current' }) });
-    expect(switches(dialog('en')), 'one of the two calls is not enough').toBe(3);
+    expect(switches(dialog('en')), 'one of the two calls is not enough').toBe(4);
   });
 });
