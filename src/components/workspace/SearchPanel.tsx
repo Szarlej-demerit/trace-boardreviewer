@@ -1,5 +1,5 @@
 import { Clock3, FileText, LoaderCircle, Route, Search, StickyNote, X, CircuitBoard } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import type { WorkspaceApi } from '../../app/api';
 import type { SearchRow } from '../../lib/crossprobe';
 import { searchQueryOf } from '../../lib/crossprobe';
@@ -232,24 +232,73 @@ export interface SearchPanelProps {
   inputRef: RefObject<HTMLInputElement | null>; onActivated(row: SearchRow): void;
 }
 
+const MIN_LAYERS_HEIGHT = 54;
+const MIN_COMPONENTS_HEIGHT = 150;
+const RESIZER_HEIGHT = 6;
+
 export function SearchPanel({ api, side, allSides, onAllSides, onRecents, layerVisibility = ALL_LAYERS_VISIBLE, onToggleLayer = () => {}, inputRef, onActivated }: SearchPanelProps) {
   const { t, fmt } = useUi();
   const ctl = useSearchController(api, inputRef, onActivated);
   const searching = ctl.query.trim().length > 0;
   const board = api.state.board;
   const count = searching ? ctl.rows.length : indexOfState(api.state)?.componentsInOrder(allSides ? undefined : side).length ?? 0;
-  return <aside className="search-panel" aria-label={t('panel.components')}>
-    <LayersPanel board={board} visibility={layerVisibility} onToggle={onToggleLayer} />
-    <div className="pane-title"><span>{searching ? t('search.results') : t('panel.components')}</span><span className="mono" data-testid="search-count">{fmt.count(count)}</span></div>
-    <SearchField ctl={ctl} inputRef={inputRef} />
-    <div className="search-options">
-      <label>{!searching && <><input type="checkbox" checked={allSides} onChange={e => onAllSides(e.target.checked)} />{t('side.bothLabel')}</>}</label>
-      <button type="button" onClick={onRecents} title={t('search.recentFiles')} aria-label={t('search.recentFiles')}><Clock3 size={15} /></button>
+  const containerRef = useRef<HTMLElement>(null);
+  const layersRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+  const [layersHeight, setLayersHeight] = useState<number | null>(null);
+  const [resizing, setResizing] = useState(false);
+  // A newly opened project shows the complete Layers menu again (height null = fit its content).
+  useEffect(() => { setLayersHeight(null); setResizing(false); dragRef.current = null; }, [board]);
+  const limits = () => {
+    const total = containerRef.current?.getBoundingClientRect().height ?? 0;
+    const max = Math.max(MIN_LAYERS_HEIGHT, Math.min(total - MIN_COMPONENTS_HEIGHT - RESIZER_HEIGHT, total * 0.72));
+    return { min: MIN_LAYERS_HEIGHT, max };
+  };
+  const resizeTo = (value: number) => {
+    const { min, max } = limits();
+    setLayersHeight(Math.max(min, Math.min(max, value)));
+  };
+  const onResizeDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    dragRef.current = { startY: event.clientY, startHeight: layersRef.current?.getBoundingClientRect().height ?? 0 };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setResizing(true);
+  };
+  const onResizeMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    resizeTo(drag.startHeight + event.clientY - drag.startY);
+  };
+  const onResizeEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setResizing(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+  const onResizeKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const current = layersRef.current?.getBoundingClientRect().height ?? MIN_LAYERS_HEIGHT;
+    resizeTo(current + (event.key === 'ArrowDown' ? 16 : -16));
+  };
+  return <aside className="search-panel" aria-label={t('panel.components')} ref={containerRef}>
+    <div className="layers-pane" ref={layersRef} style={layersHeight === null ? undefined : { height: layersHeight }}>
+      <LayersPanel board={board} visibility={layerVisibility} onToggle={onToggleLayer} />
     </div>
-    {searching
-      ? <SearchResults api={api} ctl={ctl} />
-      : <><div className="list-heading"><span>{t('list.heading.reference')}</span><span>{t('list.heading.side')}</span></div><ComponentList api={api} side={side} allSides={allSides} resetKey={`${board?.name}|${side}|${allSides}`} /></>}
-    <div className="sidebar-foot"><span>{t(side === 'top' ? 'side.topLabel' : side === 'bottom' ? 'side.bottomLabel' : 'side.all')}</span><span className="mono">{board ? t('unit.total', { count: board.components.length }) : ''}</span></div>
+    <div className={'panel-resizer' + (resizing ? ' is-dragging' : '')} role="separator" aria-orientation="horizontal" aria-label={t('layers.resize')}
+      data-testid="layers-resizer" tabIndex={0} onPointerDown={onResizeDown} onPointerMove={onResizeMove} onPointerUp={onResizeEnd} onPointerCancel={onResizeEnd} onKeyDown={onResizeKey} />
+    <div className="components-pane">
+      <div className="pane-title"><span>{searching ? t('search.results') : t('panel.components')}</span><span className="mono" data-testid="search-count">{fmt.count(count)}</span></div>
+      <SearchField ctl={ctl} inputRef={inputRef} />
+      <div className="search-options">
+        <label>{!searching && <><input type="checkbox" checked={allSides} onChange={e => onAllSides(e.target.checked)} />{t('side.bothLabel')}</>}</label>
+        <button type="button" onClick={onRecents} title={t('search.recentFiles')} aria-label={t('search.recentFiles')}><Clock3 size={15} /></button>
+      </div>
+      {searching
+        ? <SearchResults api={api} ctl={ctl} />
+        : <><div className="list-heading"><span>{t('list.heading.reference')}</span><span>{t('list.heading.side')}</span></div><ComponentList api={api} side={side} allSides={allSides} resetKey={`${board?.name}|${side}|${allSides}`} /></>}
+      <div className="sidebar-foot"><span>{t(side === 'top' ? 'side.topLabel' : side === 'bottom' ? 'side.bottomLabel' : 'side.all')}</span><span className="mono">{board ? t('unit.total', { count: board.components.length }) : ''}</span></div>
+    </div>
   </aside>;
 }
 

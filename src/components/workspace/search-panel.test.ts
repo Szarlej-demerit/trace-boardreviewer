@@ -42,6 +42,8 @@ describe('the layer panel in the left sidebar', () => {
       layerVisibility: { components: { top: true, bottom: false }, copper: { gnd2: false }, silkscreen: { sst: false } }, onToggleLayer: () => {},
     }));
     expect(html).toContain('data-testid="layer-panel"');
+    expect(html).toContain('data-testid="layers-resizer"');
+    expect(html).toContain('role="separator"');
     expect(html.indexOf('data-testid="layer-panel"')).toBeLessThan(html.indexOf('data-testid="search-input"'));
     expect(html).toContain('data-testid="layer-components-top"');
     expect(html).toContain('data-testid="layer-components-bottom"');

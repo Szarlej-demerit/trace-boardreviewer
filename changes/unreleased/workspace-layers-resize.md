@@ -1,0 +1,1 @@
+- The Layers menu is now above Components in the left panel, with a draggable separator between them (mouse, touch and arrow keys). Opening a new project resets the separator so the Layers menu is shown completely.
