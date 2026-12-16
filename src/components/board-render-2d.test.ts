@@ -867,6 +867,61 @@ describe('Canvas2D board renderer: copper of the board', () => {
     expect(hole).toBeLessThan(part);
   });
 
+  it('paints the All view in physical stack order: bottom components, bottom silkscreen, copper, top silkscreen, top components', () => {
+    const bottomBounds = { minX: 10, minY: 10, maxX: 20, maxY: 20 };
+    const topBounds = { minX: 35, minY: 35, maxX: 45, maxY: 45 };
+    const orderBoard: Board = {
+      name: 'order', format: 'test', units: 'mm', nets: [], warnings: [],
+      outline: [{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 60, y: 60 }, { x: 0, y: 60 }],
+      bounds: { minX: 0, minY: 0, maxX: 60, maxY: 60 },
+      components: [
+        { id: 'cb', ref: 'BB', value: '', package: '', side: 'bottom', bounds: bottomBounds, position: { x: 15, y: 15 }, rotation: 0, pinIds: ['pb'], outline: boundsCorners(bottomBounds) },
+        { id: 'ct', ref: 'TT', value: '', package: '', side: 'top', bounds: topBounds, position: { x: 40, y: 40 }, rotation: 0, pinIds: ['pt'], outline: boundsCorners(topBounds) },
+      ],
+      pins: [
+        { id: 'pb', componentId: 'cb', number: '1', name: '1', net: 'N', side: 'bottom', x: 15, y: 15, radius: 1, shape: 'round' },
+        { id: 'pt', componentId: 'ct', number: '1', name: '1', net: 'N', side: 'top', x: 40, y: 40, radius: 1, shape: 'round' },
+      ],
+      copper: {
+        layers: [{ id: 'top', name: 'Top', side: 'top', order: 0 }, { id: 'bottom', name: 'Bottom', side: 'bottom', order: 1 }],
+        pads: [], arcs: [], polygons: [], holes: [],
+        lines: [
+          { side: 'bottom', layer: 'bottom', x1: 15, y1: 10, x2: 15, y2: 11, width: 0.2 },
+          { side: 'top', layer: 'top', x1: 40, y1: 36, x2: 40, y2: 37, width: 0.2 },
+        ],
+      },
+      silk: {
+        layers: [{ id: 'sst', name: 'sst', side: 'top', order: 0 }, { id: 'ssb', name: 'ssb', side: 'bottom', order: 1 }],
+        lines: [
+          { side: 'bottom', layer: 'ssb', x1: 12, y1: 12, x2: 12, y2: 13, width: 0.2 },
+          { side: 'top', layer: 'sst', x1: 38, y1: 38, x2: 38, y2: 39, width: 0.2 },
+        ],
+        arcs: [], polygons: [],
+      },
+    };
+    const log = logOf(orderBoard, 'all');
+    const indexOf = (predicate: (line: string) => boolean, label: string): number => {
+      const index = log.findIndex(predicate);
+      expect(index, label).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    const bottomBody = indexOf(line => line.startsWith('fill {') && line.includes('M10,10 L20,10') && line.includes(`fs=${palette.body} `), 'bottom body');
+    const topBody = indexOf(line => line.startsWith('fill {') && line.includes('M35,35 L45,35') && line.includes(`fs=${palette.body} `), 'top body');
+    const padFills = log.map((line, index) => line.startsWith('fill ') && line.includes(`fs=${palette.pad} `) ? index : -1).filter(index => index >= 0);
+    expect(padFills).toHaveLength(2);
+    const bottomSilk = indexOf(line => line.startsWith('stroke {') && line.includes('M12,12 L12,13') && line.includes(`ss=${palette.silkBottom} `), 'bottom silk');
+    const topSilk = indexOf(line => line.startsWith('stroke {') && line.includes('M38,38 L38,39') && line.includes(`ss=${palette.silkTop} `), 'top silk');
+    const copperBottom = indexOf(line => line.startsWith('stroke {') && line.includes('M15,10 L15,11') && line.includes(`ss=${palette.copperBottom} `), 'bottom copper');
+    const copperTop = indexOf(line => line.startsWith('stroke {') && line.includes('M40,36 L40,37') && line.includes(`ss=${palette.copperTop} `), 'top copper');
+    expect(bottomBody).toBeLessThan(padFills[0]!);
+    expect(padFills[0]!).toBeLessThan(bottomSilk);
+    expect(bottomSilk).toBeLessThan(copperBottom);
+    expect(copperBottom).toBeLessThan(copperTop);
+    expect(copperTop).toBeLessThan(topSilk);
+    expect(topSilk).toBeLessThan(topBody);
+    expect(topBody).toBeLessThan(padFills[1]!);
+  });
+
   it('draws the copper of the viewed side only, and the holes on both sides', () => {
     const top = logOf(withCopper, 'top'), bottom = logOf(withCopper, 'bottom');
     expect(top.some(line => isCopper(line, palette.copperTop))).toBe(true);
