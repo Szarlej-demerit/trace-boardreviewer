@@ -423,6 +423,25 @@ describe('selection and cross-probe', () => {
     expect(h.state().selection.net).toBe('OUT');
   });
 
+  it('board-origin selections raise the document navigation counter without recentering the board', async () => {
+    const h = await withSchematic();
+    const { selectComponent, selectPin, selectNet, clearSelection } = h.controller.actions;
+    expect(h.state().probe).toMatchObject({ nonce: 0, documentNonce: 0 });
+    selectComponent('r1');
+    expect(h.state().probe).toMatchObject({ origin: 'board', nonce: 0, documentNonce: 1, documentRef: 'R1' });
+    selectComponent('r1'); // a repeated click asks the document to go to the part again
+    expect(h.state().probe).toMatchObject({ nonce: 0, documentNonce: 2 });
+    selectPin(pinOf(h, 'r1', '1').id);
+    expect(h.state().probe).toMatchObject({ nonce: 0, documentNonce: 3, documentRef: 'R1' });
+    selectNet('OUT');
+    expect(h.state().probe).toMatchObject({ nonce: 1, documentNonce: 4, documentRef: 'OUT' });
+    clearSelection();
+    expect(h.state().probe).toMatchObject({ nonce: 1, documentNonce: 4, documentRef: null });
+    h.controller.actions.selectSchematicSymbol({ documentId: 'doc-sch', instancePath: '', symbolId: 'R2', ref: 'R2' });
+    expect(h.state().probe.documentNonce).toBe(4); // the schematic drives that selection; it has its own nonce
+    expect(h.state().probe.nonce).toBe(2);
+  });
+
   it('an unknown component id selects nothing and says so (U-24, toast.componentMissing); without a board nothing is shown', async () => {
     const h = await withSchematic();
     h.controller.actions.selectComponent('r1', { center: true });

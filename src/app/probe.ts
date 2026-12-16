@@ -15,7 +15,7 @@ import type { BoardSelectionState, DocumentOverlay, ProbeState } from './api';
  * a unique mapping is followed, an ambiguous one is handed to the user, nothing is ever linked by guesswork.
  */
 export const EMPTY_SELECTION: BoardSelectionState = Object.freeze({ componentId: null, pinId: null, net: null });
-export const EMPTY_PROBE: ProbeState = Object.freeze({ origin: null, nonce: 0, schematic: null, schematicMapping: null, boardMapping: null, documentRef: null, schematicNetMapping: null, boardNetMapping: null });
+export const EMPTY_PROBE: ProbeState = Object.freeze({ origin: null, nonce: 0, documentNonce: 0, schematic: null, schematicMapping: null, boardMapping: null, documentRef: null, schematicNetMapping: null, boardNetMapping: null });
 
 export type SchematicView = NonNullable<ProbeState['schematic']>;
 export interface ProbeInputs {

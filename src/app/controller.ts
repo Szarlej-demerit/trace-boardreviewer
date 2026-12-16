@@ -1160,7 +1160,8 @@ class Controller {
     const empty = next.componentId === null && next.net === null;
     this.schematicDriven = origin === 'schematic';
     this.patch({ selection: next });
-    this.setProbe({ origin: empty ? null : origin, nonce: goTo ? probe.nonce + 1 : probe.nonce, documentRef: documentRefOf(this.boardIndex, next), boardMapping: origin === 'schematic' ? probe.boardMapping : null, boardNetMapping: origin === 'schematic' ? probe.boardNetMapping : null });
+    const documentNonce = !empty && (origin === 'board' || origin === 'inspector' || origin === 'search') ? probe.documentNonce + 1 : probe.documentNonce;
+    this.setProbe({ origin: empty ? null : origin, nonce: goTo ? probe.nonce + 1 : probe.nonce, documentNonce, documentRef: documentRefOf(this.boardIndex, next), boardMapping: origin === 'schematic' ? probe.boardMapping : null, boardNetMapping: origin === 'schematic' ? probe.boardNetMapping : null });
     if (this.schematicDriven) this.refreshCounterpart(); else this.recomputeProbe();
     this.refreshOverlays();
   }

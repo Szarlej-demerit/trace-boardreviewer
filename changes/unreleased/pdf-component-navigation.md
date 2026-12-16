@@ -1,0 +1,1 @@
+- Selecting a component (or net) on the board now moves the attached PDF to its first exact hit, including when the Documents tab or split pane is hidden at the click and shown afterwards. The existing no-guess matching and the PDF reading-camera rule stay unchanged.

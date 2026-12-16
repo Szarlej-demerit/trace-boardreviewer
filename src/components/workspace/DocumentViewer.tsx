@@ -94,7 +94,7 @@ function PdfDocument({ api, doc, chrome, focusNonce }: { api: WorkspaceApi; doc:
   if (!doc.pdf) return <StateCard api={api} doc={{ ...doc, status: 'error' }} />;
   return <PdfViewer session={doc.pdf} camera={camera} onCameraChange={setCamera} theme={chrome.theme} motion={chrome.motion} compact={chrome.compact}
     bookmarks={doc.record.bookmarks} annotations={doc.record.annotations} onBookmarksChange={onBookmarks} onAnnotationsChange={onAnnotations}
-    highlights={overlay?.highlights} probeRegions={overlay?.probeRegions} onProbeRegionClick={onProbe} searchQuery={query} onSearchQueryChange={setQuery} focusSearchNonce={focusNonce} navigateNonce={state.probe.nonce} language={language} />;
+    highlights={overlay?.highlights} probeRegions={overlay?.probeRegions} onProbeRegionClick={onProbe} searchQuery={query} onSearchQueryChange={setQuery} focusSearchNonce={focusNonce} navigateNonce={state.probe.nonce + state.probe.documentNonce} language={language} />;
 }
 
 /**

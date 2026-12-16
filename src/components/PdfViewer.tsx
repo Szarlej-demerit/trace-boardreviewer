@@ -34,6 +34,8 @@ const THUMB_RENDER_DELAY_MS = 160;
 const SEARCH_DEBOUNCE_MS = 200;
 /** How long a navigate intent from the shell waits for its highlight to arrive (they normally land in the same commit). */
 const NAVIGATE_INTENT_MS = 1500;
+/** Last navigate nonce handled by a mounted viewer of each PDF session; a newer shell intent raised while the tab was hidden still navigates when the viewer mounts again. */
+const handledNavigateNonce = new WeakMap<PdfSession, number>();
 const SEARCH_HIT_LIMIT = 10_000;
 const CAMERA_THROTTLE_MS = 250;
 const ECHO_WINDOW_MS = 1000;
@@ -1034,16 +1036,24 @@ function ReadyViewer(props: PdfViewerProps & { handle: PdfHandle; snapshot: PdfS
   const activeExternalKey = activeExternal ? `${activeExternal.id}|${activeExternal.page}|${activeExternal.rect.x}|${activeExternal.rect.y}` : '';
   // B46: the active highlight/probe target is navigated to only after a fresh explicit intent (navigateNonce changed after mount).
   // The intent stays armed briefly so a highlight that arrives in the commit after the nonce is still honoured, then expires.
-  const navigateNonce = props.navigateNonce;
+  // A shell intent raised while this viewer was unmounted (e.g. a board part picked while the Documents tab was hidden) is
+  // remembered on the session, so the first mount after it still goes there; a plain remount with the handled nonce keeps the camera.
+  const navigateNonce = props.navigateNonce ?? 0;
+  const handled = handledNavigateNonce.get(props.session);
   const seenNavigateNonce = useRef(navigateNonce);
-  const navigateArmedUntil = useRef(0);
+  const navigateArmedUntil = useRef(handled !== undefined && handled !== navigateNonce ? Date.now() + NAVIGATE_INTENT_MS : 0);
   useEffect(() => {
-    if (navigateNonce !== seenNavigateNonce.current) { seenNavigateNonce.current = navigateNonce; navigateArmedUntil.current = Date.now() + NAVIGATE_INTENT_MS; }
+    const previous = handledNavigateNonce.get(props.session);
+    if (navigateNonce !== seenNavigateNonce.current || (previous !== undefined && previous !== navigateNonce)) {
+      seenNavigateNonce.current = navigateNonce;
+      navigateArmedUntil.current = Date.now() + NAVIGATE_INTENT_MS;
+    }
+    handledNavigateNonce.set(props.session, navigateNonce);
     if (navigateArmedUntil.current > Date.now() && activeExternal && activeExternal.page !== undefined) {
       navigateArmedUntil.current = 0;
       goToPage(activeExternal.page, { rect: activeExternal.rect });
     }
-  }, [navigateNonce, activeExternalKey]);
+  }, [navigateNonce, activeExternalKey, props.session]);
 
   // ---- notes and bookmarks
   const notesByPage = useMemo(() => groupByPage(annotations), [annotations]);

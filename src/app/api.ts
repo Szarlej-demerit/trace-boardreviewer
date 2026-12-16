@@ -58,6 +58,8 @@ export interface BoardSelectionState { componentId: string | null; pinId: string
 export interface ProbeState {
   origin: SelectionOrigin;
   nonce: number;
+  /** Separate go-to counter for board-origin selections, so a click on the board also navigates the open document. */
+  documentNonce: number;
   /** What the schematic viewer shows/selects (set when a unique target exists or the user chose one candidate). */
   schematic: { documentId: string; instancePath: string; selection: SchematicSelection } | null;
   /** Board → schematic resolution of the selected board part, whoever made the selection (null only when no part is selected or no schematic is attached); `ambiguous` means the UI must offer `chooseSchematicTarget`. */
