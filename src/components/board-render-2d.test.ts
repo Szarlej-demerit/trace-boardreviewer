@@ -839,11 +839,11 @@ describe('Canvas2D board renderer: copper of the board', () => {
     theme: 'dark', selectedComponentId: null, selectedPinId: null, selectedNet: null, showLabels: true, showConnections: true, measureMode: false, language: 'en',
     hoverComponentId: null, dragging: false, measurement: [], cursor: null, selectionPulse: 1,
   };
-  const logOf = (board: Board, side: ViewSide = 'top', selectedNet: string | null = null, layerVisibility?: BoardRenderState['layerVisibility'], interacting?: boolean): string[] => {
+  const logOf = (board: Board, side: ViewSide = 'top', selectedNet: string | null = null, layerVisibility?: BoardRenderState['layerVisibility'], interacting?: boolean, highlightedLayer?: BoardRenderState['highlightedLayer']): string[] => {
     const base = new RecordingContext(), overlay = new RecordingContext();
     const renderer = new Canvas2DBoardRenderer(canvasOf(base), canvasOf(overlay));
     renderer.setScene(buildBoardScene(board)); renderer.setSize({ width: WIDTH, height: HEIGHT, dpr: 1 }); renderer.setLayers([]);
-    renderer.render('base', [fullPane(view, side, WIDTH, HEIGHT)], { ...state, selectedNet, ...(layerVisibility ? { layerVisibility } : {}), ...(interacting !== undefined ? { interacting } : {}) });
+    renderer.render('base', [fullPane(view, side, WIDTH, HEIGHT)], { ...state, selectedNet, ...(layerVisibility ? { layerVisibility } : {}), ...(interacting !== undefined ? { interacting } : {}), ...(highlightedLayer !== undefined ? { highlightedLayer } : {}) });
     return base.take();
   };
   const isCopper = (line: string, colour: string) => line.includes(`fs=${colour} `) || line.includes(`ss=${colour} `);
@@ -920,6 +920,51 @@ describe('Canvas2D board renderer: copper of the board', () => {
     expect(noComponents.some(line => line.startsWith('fill ') && line.includes(`fs=${palette.pad} `))).toBe(false);
     // Silkscreen remains visible when components are switched off.
     expect(noComponents.some(line => line.startsWith('stroke {') && line.includes(`ss=${palette.silkTop} `))).toBe(true);
+  });
+
+  it('draws the layer highlighted in the LAYERS panel on top of the other layers in All view only', () => {
+    const layered: Board = {
+      ...plain,
+      copper: {
+        pads: [], holes: [], arcs: [], polygons: [],
+        layers: [
+          { id: 'signal_1', name: 'signal_1', side: 'top', order: 0 },
+          { id: 'gnd2', name: 'gnd2', side: 'inner', order: 1 },
+          { id: 'signal_2', name: 'signal_2', side: 'bottom', order: 2 },
+        ],
+        lines: [
+          { side: 'top', layer: 'signal_1', x1: 10, y1: 10, x2: 11, y2: 10, width: 0.2 },
+          { side: 'both', layer: 'gnd2', x1: 12, y1: 10, x2: 13, y2: 10, width: 0.2 },
+          { side: 'bottom', layer: 'signal_2', x1: 14, y1: 10, x2: 15, y2: 10, width: 0.2 },
+        ],
+      },
+      silk: {
+        lines: [
+          { side: 'top', layer: 'sst', x1: 10, y1: 12, x2: 11, y2: 12, width: 0.2 },
+          { side: 'bottom', layer: 'ssb', x1: 10, y1: 14, x2: 11, y2: 14, width: 0.2 },
+        ],
+        arcs: [], polygons: [],
+        layers: [
+          { id: 'sst', name: 'sst', side: 'top', order: 0 },
+          { id: 'ssb', name: 'ssb', side: 'bottom', order: 1 },
+        ],
+      },
+    };
+    const indexOfPath = (log: string[], path: string): number => log.findIndex(line => line.startsWith('stroke ') && line.includes(path));
+    const findLast = (log: string[], path: string): number => { let found = -1; log.forEach((line, index) => { if (line.includes(path)) found = index; }); return found; };
+    const normal = logOf(layered, 'all');
+    expect(indexOfPath(normal, 'M14,10 L15,10')).toBeLessThan(indexOfPath(normal, 'M10,10 L11,10'));
+    const highlighted = logOf(layered, 'all', null, undefined, undefined, { kind: 'copper', id: 'signal_2' });
+    expect(indexOfPath(highlighted, 'M14,10 L15,10')).toBeGreaterThan(indexOfPath(highlighted, 'M10,10 L11,10'));
+    expect(indexOfPath(highlighted, 'M14,10 L15,10')).toBeGreaterThan(indexOfPath(highlighted, 'M12,10 L13,10'));
+    // A highlighted silkscreen layer is repainted after the other silkscreen layers and the parts.
+    const top = logOf(layered, 'all', null, undefined, undefined, { kind: 'silkscreen', id: 'sst' });
+    const bottomSilk = logOf(layered, 'all', null, undefined, undefined, { kind: 'silkscreen', id: 'ssb' });
+    expect(findLast(top, 'M10,12 L11,12')).toBeGreaterThan(findLast(top, 'M10,14 L11,14'));
+    expect(findLast(bottomSilk, 'M10,14 L11,14')).toBeGreaterThan(findLast(bottomSilk, 'M10,12 L11,12'));
+    // Top/Bottom view ignores the highlight (only the viewed side is drawn there anyway).
+    const onlyTop = logOf(layered, 'top', null, undefined, undefined, { kind: 'copper', id: 'signal_2' });
+    expect(onlyTop.some(line => line.includes('M14,10 L15,10'))).toBe(false);
   });
 
   it('shows only the outer copper, silkscreen and components of the side in Top/Bottom, and all of them in All', () => {

@@ -2,7 +2,7 @@ import { distance, expandBounds, orientPoint } from '../lib/geometry';
 import type { Bounds2, Point2, ViewTransform } from '../lib/geometry';
 import { createFormatters } from '../lib/i18n';
 import { clipSegmentToBounds } from '../lib/render-geometry';
-import type { BoardCopper, BoardLayerVisibility, BoardPin, BoardSide, CopperLayerInfo, ViewSide } from '../lib/types';
+import type { BoardCopper, BoardLayerVisibility, BoardPin, BoardSide, CopperLayerInfo, SilkLayerInfo, ViewSide } from '../lib/types';
 import { anyContextLost } from './board-canvas-recovery';
 import { buildCopperLayers, copperIsEmpty } from './board-copper';
 import type { CopperLayers } from './board-copper';
@@ -210,72 +210,101 @@ function effectiveSilkVisibility(layers: readonly { id: string; side: 'top' | 'b
  * cover the copper as they cover the board, and the holes show the board colour through. A board without copper draws nothing here and
  * leaves the context alone, so its view is unchanged.
  */
-function drawCopper(f: Frame2D, caches: SceneCaches): void {
-  const copper = f.scene.board.copper;
-  if (!copper || copperIsEmpty(copper)) return;
-  const { ctx, view, state, palette, pane, width, height } = f;
-  // The same culling and batching as the pads: paths are built for the viewport plus a pan margin and kept while the view stays in it.
+function drawCopperLayer(f: Frame2D, caches: SceneCaches, layer: CopperLayerInfo, colour: string, onlyNet?: string): void {
+  const { ctx, view, state, pane, width, height } = f;
+  const copper = f.scene.board.copper!;
   const needed = f.viewport(PAD_VIEW_MARGIN_PX);
   const region = f.viewport(PAD_VIEW_MARGIN_PX + Math.max(width, height) * regionSlack(f));
   const visibility = state.layerVisibility?.copper;
-  // Keep only the paths of the current net selection: switching nets never keeps the earlier net's batches alive.
-  for (const key of caches.copper.keys()) {
-    const tagged = key.indexOf(':net:');
-    if (tagged >= 0 && key.slice(tagged + 5) !== state.selectedNet) caches.copper.delete(key);
+  const key = `${pane.id}:${layer.id}${onlyNet === undefined ? '' : `:net:${onlyNet}`}`;
+  let cache = caches.copper.get(key);
+  if (!cache || cache.side !== pane.side || cache.copper !== copper || cache.visibility !== visibility || cache.layer !== layer.id || cache.net !== onlyNet || !boundsCover(cache.region, needed)) {
+    cache = { side: pane.side, copper, visibility, layer: layer.id, net: onlyNet, region, layers: buildCopperLayers(copper, pane.side, region, () => new Path2D(), visibility, layer.id, onlyNet) };
+    caches.copper.set(key, cache);
   }
-  const drawLayer = (key: string, layer: CopperLayerInfo | undefined, colour: string, onlyNet?: string): void => {
-    const layerId = layer?.id;
-    let cache = caches.copper.get(key);
-    if (!cache || cache.side !== pane.side || cache.copper !== copper || cache.visibility !== visibility || cache.layer !== layerId || cache.net !== onlyNet || !boundsCover(cache.region, needed)) {
-      cache = { side: pane.side, copper, visibility, layer: layerId, net: onlyNet, region, layers: buildCopperLayers(copper, pane.side, region, () => new Path2D(), visibility, layerId, onlyNet) };
-      caches.copper.set(key, cache);
-    }
-    ctx.fillStyle = colour;
-    for (const path of cache.layers.polygons) ctx.fill(path);
-    for (const path of cache.layers.pads) ctx.fill(path);
-    ctx.strokeStyle = colour;
-    for (const stroke of cache.layers.strokes) {
-      // A track is never thinner than one device pixel, so it stays visible when the board is zoomed far out; highlighted net tracks are a bit bolder.
-      ctx.lineWidth = Math.max(stroke.width, (onlyNet === undefined ? 1 : 1.3) / view.scale);
-      ctx.stroke(stroke.path);
-    }
-  };
-  ctx.save();
-  f.toBoardSpace();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.globalAlpha = state.selectedNet ? 0.44 : 1;
-  const layers = copper.layers;
-  const visible = layers?.length
-    // Draw from the lowest layer to the topmost, so upper layers cover lower ones in the All view.
-    ? layers
-      .filter(layer => (pane.side === 'all' || layer.side === pane.side) && visibility?.[layer.id] !== false)
-      .sort((a, b) => b.order - a.order)
-    : [];
-  if (layers?.length) {
-    for (const layer of visible) drawLayer(`${pane.id}:${layer.id}`, layer, copperLayerColor(state.theme, layer, layers));
-  } else {
-    drawLayer(`${pane.id}:copper`, undefined, pane.side === 'bottom' ? palette.copperBottom : palette.copperTop);
+  ctx.fillStyle = colour;
+  for (const path of cache.layers.polygons) ctx.fill(path);
+  for (const path of cache.layers.pads) ctx.fill(path);
+  ctx.strokeStyle = colour;
+  for (const stroke of cache.layers.strokes) {
+    ctx.lineWidth = Math.max(stroke.width, (onlyNet === undefined ? 1 : 1.3) / view.scale);
+    ctx.stroke(stroke.path);
   }
-  if (state.selectedNet) {
-    // The selected net's copper (tracks, arcs, pads and pours) is drawn on top in the highlight colour.
-    ctx.globalAlpha = 1;
-    if (layers?.length) {
-      for (const layer of visible) drawLayer(`${pane.id}:${layer.id}:net:${state.selectedNet}`, layer, palette.cyan, state.selectedNet);
-    } else {
-      drawLayer(`${pane.id}:copper:net:${state.selectedNet}`, undefined, palette.cyan, state.selectedNet);
-    }
-  }
+}
+
+function drawHoles(f: Frame2D, caches: SceneCaches): void {
+  const copper = f.scene.board.copper;
+  if (!copper) return;
+  const { ctx, view, palette, pane, width, height } = f;
+  const needed = f.viewport(PAD_VIEW_MARGIN_PX);
+  const region = f.viewport(PAD_VIEW_MARGIN_PX + Math.max(width, height) * regionSlack(f));
   let holeCache = caches.copper.get(`${pane.id}:holes`);
   if (!holeCache || holeCache.side !== pane.side || holeCache.copper !== copper || !boundsCover(holeCache.region, needed)) {
     const holesOnly = { pads: [], lines: [], arcs: [], polygons: [], holes: copper.holes };
     holeCache = { side: pane.side, copper, visibility: undefined, layer: '__holes__', net: undefined, region, layers: buildCopperLayers(holesOnly, pane.side, region, () => new Path2D()) };
     caches.copper.set(`${pane.id}:holes`, holeCache);
   }
+  ctx.save();
+  f.toBoardSpace();
   ctx.globalAlpha = 1;
   ctx.fillStyle = palette.background;
   for (const path of holeCache.layers.holes) ctx.fill(path);
   ctx.restore();
+}
+
+function drawCopper(f: Frame2D, caches: SceneCaches): void {
+  const copper = f.scene.board.copper;
+  if (!copper || copperIsEmpty(copper)) return;
+  const { ctx, view, state, palette, pane, width, height } = f;
+  const needed = f.viewport(PAD_VIEW_MARGIN_PX);
+  const region = f.viewport(PAD_VIEW_MARGIN_PX + Math.max(width, height) * regionSlack(f));
+  const visibility = state.layerVisibility?.copper;
+  for (const key of caches.copper.keys()) {
+    const tagged = key.indexOf(':net:');
+    if (tagged >= 0 && key.slice(tagged + 5) !== state.selectedNet) caches.copper.delete(key);
+  }
+  const layers = copper.layers;
+  const highlightedCopper = pane.side === 'all' && state.highlightedLayer?.kind === 'copper' ? state.highlightedLayer.id : undefined;
+  const visible = layers?.length
+    ? layers.filter(layer => (pane.side === 'all' || layer.side === pane.side) && visibility?.[layer.id] !== false).sort((a, b) => b.order - a.order)
+    : [];
+  const pinned = highlightedCopper !== undefined && visible.some(layer => layer.id === highlightedCopper) ? highlightedCopper : undefined;
+  ctx.save();
+  f.toBoardSpace();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = state.selectedNet ? 0.44 : 1;
+  if (layers?.length) {
+    for (const layer of visible) if (layer.id !== pinned) drawCopperLayer(f, caches, layer, copperLayerColor(state.theme, layer, layers));
+  } else {
+    const drawFallback = (colour: string, onlyNet?: string): void => {
+      const key = `${pane.id}:copper${onlyNet === undefined ? '' : `:net:${onlyNet}`}`;
+      let cache = caches.copper.get(key);
+      if (!cache || cache.side !== pane.side || cache.copper !== copper || cache.visibility !== visibility || cache.layer !== undefined || cache.net !== onlyNet || !boundsCover(cache.region, needed)) {
+        cache = { side: pane.side, copper, visibility, layer: undefined, net: onlyNet, region, layers: buildCopperLayers(copper, pane.side, region, () => new Path2D(), visibility, undefined, onlyNet) };
+        caches.copper.set(key, cache);
+      }
+      ctx.fillStyle = colour;
+      for (const path of cache.layers.polygons) ctx.fill(path);
+      for (const path of cache.layers.pads) ctx.fill(path);
+      ctx.strokeStyle = colour;
+      for (const stroke of cache.layers.strokes) {
+        ctx.lineWidth = Math.max(stroke.width, (onlyNet === undefined ? 1 : 1.3) / view.scale);
+        ctx.stroke(stroke.path);
+      }
+    };
+    drawFallback(pane.side === 'bottom' ? palette.copperBottom : palette.copperTop);
+    if (state.selectedNet) {
+      ctx.globalAlpha = 1;
+      drawFallback(palette.cyan, state.selectedNet);
+    }
+  }
+  if (state.selectedNet && layers?.length) {
+    ctx.globalAlpha = 1;
+    for (const layer of visible) if (layer.id !== pinned) drawCopperLayer(f, caches, layer, palette.cyan, state.selectedNet);
+  }
+  ctx.restore();
+  drawHoles(f, caches);
 }
 
 /** Silkscreen of the viewed side: strokes and filled shapes in the side's silk colour, under parts and pads. */
@@ -334,7 +363,20 @@ function drawConnections(f: Frame2D, caches: SceneCaches): void {
   ctx.setLineDash([]);
 }
 
-function drawBodies(f: Frame2D): void {
+function onLayerSide(side: string, target: 'top' | 'bottom'): boolean {
+  return side === target || side === 'both';
+}
+
+/** In All view, the component layer named in the LAYERS panel is drawn after the other component side. */
+function highlightedComponentSide(f: Frame2D): 'top' | 'bottom' | null {
+  const { state, pane } = f;
+  if (pane.side !== 'all' || state.highlightedLayer?.kind !== 'components') return null;
+  const side = state.highlightedLayer.id;
+  if (side !== 'top' && side !== 'bottom') return null;
+  return componentVisible(side, state.layerVisibility, pane.side) ? side : null;
+}
+
+function drawBodyParts(f: Frame2D, parts: readonly ScenePart[]): void {
   const { ctx, view, state, palette, dpr } = f;
   const netComponents = f.selection.components;
   const copper = f.scene.board.copper;
@@ -342,10 +384,6 @@ function drawBodies(f: Frame2D): void {
   f.toBoardSpace();
   // The values the context holds now: a style setter is skipped when it would set the same value (most parts share a style with the one before).
   let alphaSet = NaN, fillSet = '', strokeSet = '', widthSet = NaN;
-  const sideOrder = (side: string): number => side === 'bottom' ? 0 : side === 'top' ? 2 : 1;
-  const parts = f.pane.side === 'all'
-    ? [...f.visibleParts].sort((a, b) => sideOrder(a.component.side) - sideOrder(b.component.side))
-    : f.visibleParts;
   for (const part of parts) {
     const component = part.component;
     if (!componentVisible(component.side, state.layerVisibility, f.pane.side)) continue;
@@ -401,30 +439,26 @@ function drawBodies(f: Frame2D): void {
   ctx.globalAlpha = 1;
 }
 
-/**
- * Each pad keeps its physical shape plus the same screen-size fallback marker. Cached batches replace thousands of fill calls during
- * panning; only the pads of the viewport (plus a pan margin) get display paths (P04), and the layer/batch assignment is per selection
- * and zoom-independent. The batch cache (board-pad-layers.ts) builds the same paths as before and keeps the whole-batch paths it can.
- */
-function drawPads(f: Frame2D, caches: SceneCaches): void {
+function drawBodies(f: Frame2D): void {
+  const sideOrder = (side: string): number => side === 'bottom' ? 0 : side === 'top' ? 2 : 1;
+  const highlighted = highlightedComponentSide(f);
+  const parts = f.pane.side === 'all'
+    ? [...f.visibleParts].sort((a, b) => sideOrder(a.component.side) - sideOrder(b.component.side))
+    : f.visibleParts;
+  drawBodyParts(f, highlighted ? parts.filter(part => !onLayerSide(part.component.side, highlighted)) : parts);
+}
+
+function drawPadsFor(f: Frame2D, caches: SceneCaches, pins: readonly BoardPin[], cacheKey: string, batchKey: string): void {
   const { ctx, view, state, palette, pane, width, height } = f;
   f.toBoardSpace();
   const components = state.layerVisibility?.components;
-  const batchKey = `${pane.side}:${components?.top ?? true}:${components?.bottom ?? true}`;
-  let sidePins = caches.padLists.get(batchKey);
-  if (!sidePins) {
-    const filtered = f.side.pinList.filter(pin => componentVisible(pin.side, state.layerVisibility, pane.side));
-    const sideOrder = (side: string): number => side === 'bottom' ? 0 : side === 'top' ? 2 : 1;
-    sidePins = pane.side === 'all' ? [...filtered].sort((a, b) => sideOrder(a.side) - sideOrder(b.side)) : filtered;
-    caches.padLists.set(batchKey, sidePins);
-  }
-  let pinCache = caches.pads.get(pane.id);
+  let pinCache = caches.pads.get(cacheKey);
   const needed = f.viewport(PAD_VIEW_MARGIN_PX);
   if (!pinCache || pinCache.side !== pane.side || pinCache.scale !== view.scale || pinCache.components !== components
     || pinCache.net !== state.selectedNet || pinCache.component !== state.selectedComponentId || !boundsCover(pinCache.region, needed)) {
     let batches = caches.padBatches.get(batchKey);
-    if (!batches || !samePadPlan(batches.plan, sidePins, state.selectedNet, state.selectedComponentId)) {
-      batches = new PadBatchCache(planPadLayers(sidePins, state.selectedNet, state.selectedComponentId), () => new Path2D());
+    if (!batches || !samePadPlan(batches.plan, pins, state.selectedNet, state.selectedComponentId)) {
+      batches = new PadBatchCache(planPadLayers(pins, state.selectedNet, state.selectedComponentId), () => new Path2D());
       caches.padBatches.set(batchKey, batches);
     }
     const region = f.viewport(PAD_VIEW_MARGIN_PX + Math.max(width, height) * regionSlack(f));
@@ -432,7 +466,7 @@ function drawPads(f: Frame2D, caches: SceneCaches): void {
       side: pane.side, scale: view.scale, net: state.selectedNet, component: state.selectedComponentId, components, region,
       paths: batches.build(region, view.scale),
     };
-    caches.pads.set(pane.id, pinCache);
+    caches.pads.set(cacheKey, pinCache);
   }
   ctx.globalAlpha = state.selectedNet ? 0.44 : 1;
   ctx.fillStyle = palette.pad;
@@ -443,6 +477,116 @@ function drawPads(f: Frame2D, caches: SceneCaches): void {
   ctx.fillStyle = palette.cyan;
   for (const path of pinCache.paths.net) ctx.fill(path);
   ctx.globalAlpha = 1;
+}
+
+/**
+ * Each pad keeps its physical shape plus the same screen-size fallback marker. Cached batches replace thousands of fill calls during
+ * panning; only the pads of the viewport (plus a pan margin) get display paths (P04), and the layer/batch assignment is per selection
+ * and zoom-independent. The batch cache (board-pad-layers.ts) builds the same paths as before and keeps the whole-batch paths it can.
+ */
+function drawPads(f: Frame2D, caches: SceneCaches): void {
+  const { state, pane } = f;
+  const components = state.layerVisibility?.components;
+  const highlighted = highlightedComponentSide(f);
+  const batchKey = `${pane.side}:${components?.top ?? true}:${components?.bottom ?? true}:${highlighted ?? ''}`;
+  let sidePins = caches.padLists.get(batchKey);
+  if (!sidePins) {
+    const filtered = f.side.pinList.filter(pin => {
+      if (!componentVisible(pin.side, state.layerVisibility, pane.side)) return false;
+      if (!highlighted) return true;
+      const side = caches.scene.componentsById.get(pin.componentId)?.side ?? pin.side;
+      return !onLayerSide(side, highlighted);
+    });
+    const sideOrder = (side: string): number => side === 'bottom' ? 0 : side === 'top' ? 2 : 1;
+    sidePins = pane.side === 'all' ? [...filtered].sort((a, b) => sideOrder(a.side) - sideOrder(b.side)) : filtered;
+    caches.padLists.set(batchKey, sidePins);
+  }
+  drawPadsFor(f, caches, sidePins, pane.id, batchKey);
+}
+
+function drawPadsHighlighted(f: Frame2D, caches: SceneCaches, side: 'top' | 'bottom'): void {
+  const { pane, state } = f;
+  const components = state.layerVisibility?.components;
+  const batchKey = `${pane.side}:highlight:${side}:${components?.top ?? true}:${components?.bottom ?? true}`;
+  let pins = caches.padLists.get(batchKey);
+  if (!pins) {
+    pins = f.side.pinList.filter(pin => {
+      if (!componentVisible(pin.side, state.layerVisibility, pane.side)) return false;
+      return onLayerSide(caches.scene.componentsById.get(pin.componentId)?.side ?? pin.side, side);
+    });
+    caches.padLists.set(batchKey, pins);
+  }
+  drawPadsFor(f, caches, pins, `${pane.id}:highlight:${side}`, batchKey);
+}
+
+function drawSilkHighlighted(f: Frame2D, caches: SceneCaches, layer: SilkLayerInfo): void {
+  const silk = f.scene.board.silk;
+  if (!silk) return;
+  const { ctx, state, palette, pane, width, height } = f;
+  const visibility = state.layerVisibility?.silkscreen;
+  if (visibility?.[layer.id] === false) return;
+  const needed = f.viewport(PAD_VIEW_MARGIN_PX);
+  const cacheKey = `${pane.id}:silk-top:${layer.id}`;
+  let cache = caches.silkscreen.get(cacheKey);
+  if (!cache || cache.side !== layer.side || cache.silk !== silk || cache.visibility !== visibility || !boundsCover(cache.region, needed)) {
+    const region = f.viewport(PAD_VIEW_MARGIN_PX + Math.max(width, height) * regionSlack(f));
+    const copper = { pads: [], lines: silk.lines, arcs: silk.arcs, polygons: silk.polygons, holes: [] };
+    cache = { side: layer.side, silk, visibility, region, layers: buildCopperLayers(copper, layer.side, region, () => new Path2D(), visibility, layer.id) };
+    caches.silkscreen.set(cacheKey, cache);
+  }
+  ctx.save();
+  f.toBoardSpace();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const colour = layer.side === 'bottom' ? palette.silkBottom : palette.silkTop;
+  ctx.fillStyle = colour;
+  ctx.strokeStyle = colour;
+  for (const path of cache.layers.polygons) ctx.fill(path);
+  for (const stroke of cache.layers.strokes) {
+    ctx.lineWidth = Math.max(stroke.width, 0.7 / f.view.scale);
+    ctx.stroke(stroke.path);
+  }
+  ctx.restore();
+}
+
+/** Draws the layer highlighted in the LAYERS panel on top of the other board layers in the All view. */
+function drawHighlightedLayer(f: Frame2D, caches: SceneCaches): void {
+  const { state, pane, palette, ctx } = f;
+  const highlighted = state.highlightedLayer;
+  if (pane.side !== 'all' || !highlighted) return;
+  if (highlighted.kind === 'copper') {
+    const copper = f.scene.board.copper;
+    const layers = copper?.layers;
+    if (!copper || !layers?.length || copperIsEmpty(copper)) return;
+    const layer = layers.find(item => item.id === highlighted.id);
+    if (!layer || state.layerVisibility?.copper?.[layer.id] === false) return;
+    ctx.save();
+    f.toBoardSpace();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = state.selectedNet ? 0.44 : 1;
+    drawCopperLayer(f, caches, layer, copperLayerColor(state.theme, layer, layers));
+    if (state.selectedNet) {
+      ctx.globalAlpha = 1;
+      drawCopperLayer(f, caches, layer, palette.cyan, state.selectedNet);
+    }
+    ctx.restore();
+    drawHoles(f, caches);
+    return;
+  }
+  if (highlighted.kind === 'silkscreen') {
+    const layer = f.scene.board.silk?.layers?.find(item => item.id === highlighted.id);
+    if (layer) drawSilkHighlighted(f, caches, layer);
+    return;
+  }
+  if (highlighted.kind === 'components') {
+    const side = highlighted.id;
+    if (side !== 'top' && side !== 'bottom') return;
+    if (!componentVisible(side, state.layerVisibility, pane.side)) return;
+    const parts = f.visibleParts.filter(part => onLayerSide(part.component.side, side) && componentVisible(part.component.side, state.layerVisibility, pane.side));
+    if (parts.length) drawBodyParts(f, parts);
+    drawPadsHighlighted(f, caches, side);
+  }
 }
 
 /** Part references in screen space, upright at any rotation. The selected part's label comes first and is always drawn. */
@@ -602,7 +746,7 @@ export class Canvas2DBoardRenderer implements BoardRenderer<Frame2D> {
       { id: 'connections', surface: 'base', order: LAYER_ORDER.connections, draw: f => drawConnections(f, caches()) },
       { id: 'bodies', surface: 'base', order: LAYER_ORDER.bodies, draw: drawBodies },
       { id: 'pads', surface: 'base', order: LAYER_ORDER.pads, draw: f => drawPads(f, caches()) },
-      { id: 'labels', surface: 'base', order: LAYER_ORDER.labels, draw: f => drawLabels(f, caches(), stats) },
+      { id: 'labels', surface: 'base', order: LAYER_ORDER.labels, draw: f => { drawHighlightedLayer(f, caches()); drawLabels(f, caches(), stats); } },
       { id: 'hover', surface: 'overlay', order: LAYER_ORDER.hover, draw: drawHover },
       { id: 'selection', surface: 'overlay', order: LAYER_ORDER.selection, draw: drawSelectionMarkers },
       { id: 'measurement', surface: 'overlay', order: LAYER_ORDER.measurement, draw: drawMeasurement },

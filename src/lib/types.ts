@@ -71,6 +71,9 @@ export interface BoardLayerVisibility {
   copper: Readonly<Record<string, boolean>>;
   silkscreen: Readonly<Record<string, boolean>>;
 }
+export type BoardLayerKind = 'components' | 'copper' | 'silkscreen';
+/** A layer chosen in the LAYERS panel (pinned on top of the board in All view while highlighted). */
+export interface BoardLayerRef { kind: BoardLayerKind; id: string }
 export type CopperLayerSide = 'top' | 'bottom' | 'inner';
 export interface CopperLayerInfo {
   id: string;

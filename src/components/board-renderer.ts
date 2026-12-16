@@ -1,5 +1,5 @@
 import type { Point2 } from '../lib/geometry';
-import type { BoardLayerVisibility, Language } from '../lib/types';
+import type { BoardLayerRef, BoardLayerVisibility, Language } from '../lib/types';
 import type { BoardTheme } from './board-palette';
 import type { BoardScene } from './board-scene';
 import type { BoardPane } from './board-view';
@@ -55,6 +55,8 @@ export interface BoardRenderState {
   readonly selectionPulse: number;
   /** Component, copper-layer and silkscreen visibility; absent means everything is visible. */
   readonly layerVisibility?: BoardLayerVisibility;
+  /** Layer highlighted in the LAYERS panel: drawn on top of the other board layers in All view. */
+  readonly highlightedLayer?: BoardLayerRef | null;
   /** A pan or zoom gesture is in progress: large boards may skip expensive detail until it settles. */
   readonly interacting?: boolean;
 }

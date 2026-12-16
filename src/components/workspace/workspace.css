@@ -137,9 +137,11 @@
 .layer-panel{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 10px;display:flex;flex-direction:column;gap:4px;max-height:190px;overflow:auto;flex:none}
 .layer-panel-title,.layer-group-title{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
 .layer-group{display:flex;flex-direction:column;gap:2px;margin-top:4px}
-.layer-row{display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;min-width:0}
-.layer-row input{accent-color:var(--amber);flex:none}
-.layer-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layer-row{display:flex;align-items:center;gap:7px;font-size:12px;min-width:0}
+.layer-row input{accent-color:var(--amber);flex:none;cursor:pointer}
+.layer-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;border:0;padding:2px 5px;margin:-2px -5px;border-radius:5px;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0}
+.layer-name:hover{background:var(--raised)}
+.layer-name.active{background:var(--accent-bg);color:var(--accent);font-weight:600}
 .search-panel{display:flex;flex-direction:column;min-height:0}
 .layers-pane{flex:0 0 auto;max-height:72%;min-height:54px;display:flex;flex-direction:column;overflow:hidden}
 .layers-pane .layer-panel{flex:1 1 auto;min-height:0;max-height:none;height:auto;overflow:auto;border-top:none;border-bottom:none}

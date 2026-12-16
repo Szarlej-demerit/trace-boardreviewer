@@ -5,7 +5,7 @@ import type { DocumentHitRow, PdfLinkHit, SchematicTarget, SearchRow } from '../
 import { SUPPORTED_EXTENSIONS } from '../../lib/formats';
 import type { WorkspaceAliases } from '../../lib/documents';
 import type { Message } from '../../lib/i18n';
-import type { Board, BoardLayerVisibility, ViewCommand, ViewSide } from '../../lib/types';
+import type { Board, BoardLayerRef, BoardLayerVisibility, ViewCommand, ViewSide } from '../../lib/types';
 import { unresolvedNotes } from '../../lib/note-keys';
 import type { NoteSubject } from '../../lib/note-keys';
 import SupportNotice from '../SupportNotice';
@@ -97,6 +97,10 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
       return { ...previous, [key]: { ...previous[key], [id]: !current } };
     });
   }, []);
+  const [highlightedLayer, setHighlightedLayer] = useState<BoardLayerRef | null>(null);
+  const highlightLayer = useCallback((kind: LayerToggleKind, id: string) => {
+    setHighlightedLayer(previous => previous && previous.kind === kind && previous.id === id ? null : { kind, id });
+  }, []);
   const [viewCommand, setViewCommand] = useState<(ViewCommand & { automatic?: boolean }) | null>(null);
   const [modal, setModal] = useState<ModalName>(null);
   const [noteTarget, setNoteTarget] = useState<NoteSubject | null>(null);
@@ -168,7 +172,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   // --- board lifecycle effects ---
   useEffect(() => {
     if (restoredBoard.current !== board) setSide('top');
-    setMeasure(false); setNetVisible(true); setRecentSelections([]); setLayerVisibility({ components: { top: true, bottom: true }, copper: {}, silkscreen: {} }); setModal(null); setNoteTarget(null);
+    setMeasure(false); setNetVisible(true); setRecentSelections([]); setLayerVisibility({ components: { top: true, bottom: true }, copper: {}, silkscreen: {} }); setHighlightedLayer(null); setModal(null); setNoteTarget(null);
     // The initial fit is automatic (never persisted) and is skipped when this board already has a stored view.
     if (state.boardKey && !boardCameraRef.current) setViewCommand({ type: 'fit', nonce: ++commandCounter.current, automatic: true });
   }, [state.boardKey, command]);
@@ -344,7 +348,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
 
   const boardArea = board && <div className="wsp-board-area" data-floating={focusLayout && panels.right}>
     <BoardPane api={api} side={side} onSide={setSide} netVisible={netVisible} onNetVisible={setNetVisible} measure={measure} onMeasure={setMeasure} viewCommand={viewCommand} command={command} initialCamera={boardCamera} onCameraRestore={onCameraRestore} onCameraChange={onCameraChange}
-      settings={settings} onSettings={update} layerVisibility={layerVisibility} theme={theme} focusLayout={focusLayout} searchRef={searchRef} recentSelections={recentSelections} hasNote={hasNote} onEditNote={() => editNote()} onSelectComponent={onSelectComponent} onSelectPin={onSelectPin} onLocate={onLocate} onSearchActivated={onSearchActivated} />
+      settings={settings} onSettings={update} layerVisibility={layerVisibility} highlightedLayer={highlightedLayer} theme={theme} focusLayout={focusLayout} searchRef={searchRef} recentSelections={recentSelections} hasNote={hasNote} onEditNote={() => editNote()} onSelectComponent={onSelectComponent} onSelectPin={onSelectPin} onLocate={onLocate} onSearchActivated={onSearchActivated} />
     {focusLayout && panels.right && <Probe id="inspector"><Inspector api={api} floating activeDocumentId={bookmarkDocument} onLocate={() => command('center-selection')} onEditNote={editNote} onShowSchematic={showSchematic} onShowNet={showNet} onLink={openLink} onOpenHit={openHit} onOpenPage={openPage} /></Probe>}
   </div>;
   const schematicTab = <SchematicTab api={api} shownId={schematicShown} chrome={chrome} onPick={pickSchematic} onAttach={attach} onLink={openLink} />;
@@ -370,7 +374,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
       <ConfigNotice t={t} />
       {board ? <>
         <div className="workspace" data-left={!focusLayout && panels.left ? 'open' : 'closed'} data-right={!focusLayout && panels.right ? 'open' : 'closed'} data-split={split.enabled} data-tab={activeTab}>
-          {!focusLayout && panels.left && <Probe id="left"><SearchPanel api={api} side={side} allSides={allSides} onAllSides={setAllSides} onRecents={() => setModal('recents')} layerVisibility={layerVisibility} onToggleLayer={toggleLayer} inputRef={searchRef} onActivated={onSearchActivated} /></Probe>}
+          {!focusLayout && panels.left && <Probe id="left"><SearchPanel api={api} side={side} allSides={allSides} onAllSides={setAllSides} onRecents={() => setModal('recents')} layerVisibility={layerVisibility} onToggleLayer={toggleLayer} highlightedLayer={highlightedLayer} onHighlightLayer={highlightLayer} inputRef={searchRef} onActivated={onSearchActivated} /></Probe>}
           <div ref={mainRef} className="wsp-main" role="tabpanel" id="wsp-tabpanel" aria-labelledby={`wsp-tab-${activeTab}`} aria-label={t('workspace.mainPanel')} data-testid="main-panel">{content}</div>
           {!focusLayout && panels.right && <Probe id="inspector"><Inspector api={api} floating={false} activeDocumentId={bookmarkDocument} onLocate={() => command('center-selection')} onEditNote={editNote} onShowSchematic={showSchematic} onShowNet={showNet} onLink={openLink} onOpenHit={openHit} onOpenPage={openPage} /></Probe>}
         </div>

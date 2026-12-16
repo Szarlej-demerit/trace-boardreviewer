@@ -62,6 +62,17 @@ describe('the layer panel in the left sidebar', () => {
     expect(/data-testid="layer-copper-signal_1"[^>]*checked/.test(html)).toBe(true);
     expect(/data-testid="layer-copper-gnd2"[^>]*checked/.test(html)).toBe(false);
     expect(/data-testid="layer-silk-sst"[^>]*checked/.test(html)).toBe(false);
+    // Checkboxes and layer names are separate controls: only the checkbox toggles visibility, the name button highlights.
+    expect(html).not.toContain('<label class="layer-row"');
+    expect(html).toContain('data-testid="layer-name-copper-signal_1"');
+    expect(html).toContain('aria-pressed="false"');
+    const highlighted = withUi('en', createElement(SearchPanel, {
+      api, side: 'top', allSides: false, onAllSides: () => {}, onRecents: () => {}, inputRef: { current: null }, onActivated: () => {},
+      layerVisibility: { components: { top: true, bottom: true }, copper: {}, silkscreen: {} }, onToggleLayer: () => {}, onHighlightLayer: () => {},
+      highlightedLayer: { kind: 'copper', id: 'signal_1' },
+    }));
+    expect(highlighted).toMatch(/class="layer-name active"[^>]*aria-pressed="true"[^>]*data-testid="layer-name-copper-signal_1"/);
+    expect(highlighted).toMatch(/class="layer-name"[^>]*aria-pressed="false"[^>]*data-testid="layer-name-copper-gnd2"/);
   });
 });
 

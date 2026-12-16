@@ -5,7 +5,7 @@ import type { SearchRow } from '../../lib/crossprobe';
 import { searchQueryOf } from '../../lib/crossprobe';
 import { annotatedComponentIds } from '../../lib/note-keys';
 import { symbolKey } from '../../lib/schematic/model';
-import type { Board, BoardComponent, BoardLayerVisibility, ViewSide } from '../../lib/types';
+import type { Board, BoardComponent, BoardLayerKind, BoardLayerRef, BoardLayerVisibility, ViewSide } from '../../lib/types';
 import { flattenResults, GROUP_LABEL, resultIdentity, rowKey } from './search-model';
 import { indexOfState } from './model';
 import { searchShortcutLabel } from './shortcuts';
@@ -194,32 +194,33 @@ export function ComponentList({ api, side, allSides, resetKey }: { api: Workspac
     itemKey={component => component.id} render={component => <ComponentRow component={component} selected={component.id === state.selection.componentId} annotated={annotated.has(component.id)} onLocate={locate} />} />;
 }
 
-export type LayerToggleKind = 'components' | 'copper' | 'silkscreen';
+export type LayerToggleKind = BoardLayerKind;
 
-function LayersPanel({ board, visibility, onToggle }: { board: Board | null; visibility: BoardLayerVisibility; onToggle: (kind: LayerToggleKind, id?: string) => void }) {
+function LayersPanel({ board, visibility, highlighted, onToggle, onHighlight }: { board: Board | null; visibility: BoardLayerVisibility; highlighted?: BoardLayerRef | null; onToggle: (kind: LayerToggleKind, id?: string) => void; onHighlight?: (kind: LayerToggleKind, id: string) => void }) {
   const { t } = useUi();
   const copper = board?.copper?.layers ?? [];
   const silk = board?.silk?.layers ?? [];
+  const row = (kind: LayerToggleKind, id: string, label: string, testId: string, checked: boolean, title = label) => {
+    const active = highlighted?.kind === kind && highlighted.id === id;
+    return <div className="layer-row" key={`${kind}:${id}`}>
+      <input type="checkbox" data-testid={testId} checked={checked} onChange={() => onToggle(kind, id)} aria-label={label} />
+      <button type="button" className={'layer-name' + (active ? ' active' : '')} title={title} aria-pressed={active} data-testid={`layer-name-${kind}-${id}`} onClick={() => onHighlight?.(kind, id)}>{label}</button>
+    </div>;
+  };
   return <section className="layer-panel" aria-label={t('layers.title')} data-testid="layer-panel">
     <div className="layer-panel-title">{t('layers.title')}</div>
     <div className="layer-group">
       <div className="layer-group-title">{t('layers.components')}</div>
-      <label className="layer-row"><input type="checkbox" data-testid="layer-components-top" checked={visibility.components.top} onChange={() => onToggle('components', 'top')} /><span>{t('layers.componentsTop')}</span></label>
-      <label className="layer-row"><input type="checkbox" data-testid="layer-components-bottom" checked={visibility.components.bottom} onChange={() => onToggle('components', 'bottom')} /><span>{t('layers.componentsBottom')}</span></label>
+      {row('components', 'top', t('layers.componentsTop'), 'layer-components-top', visibility.components.top)}
+      {row('components', 'bottom', t('layers.componentsBottom'), 'layer-components-bottom', visibility.components.bottom)}
     </div>
     {copper.length > 0 && <div className="layer-group">
       <div className="layer-group-title">{t('layers.copper')}</div>
-      {copper.map(layer => <label className="layer-row" key={layer.id}>
-        <input type="checkbox" data-testid={`layer-copper-${layer.id}`} checked={visibility.copper[layer.id] !== false} onChange={() => onToggle('copper', layer.id)} />
-        <span className="layer-name" title={layer.name}>{layer.name}</span>
-      </label>)}
+      {copper.map(layer => row('copper', layer.id, layer.name, `layer-copper-${layer.id}`, visibility.copper[layer.id] !== false, layer.name))}
     </div>}
     {silk.length > 0 && <div className="layer-group">
       <div className="layer-group-title">{t('layers.silkscreen')}</div>
-      {silk.map(layer => <label className="layer-row" key={layer.id}>
-        <input type="checkbox" data-testid={`layer-silk-${layer.id}`} checked={visibility.silkscreen[layer.id] !== false} onChange={() => onToggle('silkscreen', layer.id)} />
-        <span className="layer-name" title={layer.name}>{layer.name} ({t(layer.side === 'top' ? 'side.top' : 'side.bottom')})</span>
-      </label>)}
+      {silk.map(layer => row('silkscreen', layer.id, `${layer.name} (${t(layer.side === 'top' ? 'side.top' : 'side.bottom')})`, `layer-silk-${layer.id}`, visibility.silkscreen[layer.id] !== false, layer.name))}
     </div>}
   </section>;
 }
@@ -229,6 +230,7 @@ const ALL_LAYERS_VISIBLE: BoardLayerVisibility = { components: { top: true, bott
 export interface SearchPanelProps {
   api: WorkspaceApi; side: ViewSide; allSides: boolean; onAllSides(value: boolean): void; onRecents(): void;
   layerVisibility?: BoardLayerVisibility; onToggleLayer?(kind: LayerToggleKind, id?: string): void;
+  highlightedLayer?: BoardLayerRef | null; onHighlightLayer?(kind: LayerToggleKind, id: string): void;
   inputRef: RefObject<HTMLInputElement | null>; onActivated(row: SearchRow): void;
 }
 
@@ -236,7 +238,7 @@ const MIN_LAYERS_HEIGHT = 54;
 const MIN_COMPONENTS_HEIGHT = 150;
 const RESIZER_HEIGHT = 6;
 
-export function SearchPanel({ api, side, allSides, onAllSides, onRecents, layerVisibility = ALL_LAYERS_VISIBLE, onToggleLayer = () => {}, inputRef, onActivated }: SearchPanelProps) {
+export function SearchPanel({ api, side, allSides, onAllSides, onRecents, layerVisibility = ALL_LAYERS_VISIBLE, onToggleLayer = () => {}, highlightedLayer = null, onHighlightLayer = () => {}, inputRef, onActivated }: SearchPanelProps) {
   const { t, fmt } = useUi();
   const ctl = useSearchController(api, inputRef, onActivated);
   const searching = ctl.query.trim().length > 0;
@@ -283,7 +285,7 @@ export function SearchPanel({ api, side, allSides, onAllSides, onRecents, layerV
   };
   return <aside className="search-panel" aria-label={t('panel.components')} ref={containerRef}>
     <div className="layers-pane" ref={layersRef} style={layersHeight === null ? undefined : { height: layersHeight }}>
-      <LayersPanel board={board} visibility={layerVisibility} onToggle={onToggleLayer} />
+      <LayersPanel board={board} visibility={layerVisibility} highlighted={highlightedLayer} onToggle={onToggleLayer} onHighlight={onHighlightLayer} />
     </div>
     <div className={'panel-resizer' + (resizing ? ' is-dragging' : '')} role="separator" aria-orientation="horizontal" aria-label={t('layers.resize')}
       data-testid="layers-resizer" tabIndex={0} onPointerDown={onResizeDown} onPointerMove={onResizeMove} onPointerUp={onResizeEnd} onPointerCancel={onResizeEnd} onKeyDown={onResizeKey} />

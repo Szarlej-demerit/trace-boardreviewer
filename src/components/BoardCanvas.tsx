@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { Board, BoardComponent, BoardLayerVisibility, BoardPin, CanvasStatus, Language, ViewCommand, ViewSide } from '../lib/types';
+import type { Board, BoardComponent, BoardLayerRef, BoardLayerVisibility, BoardPin, CanvasStatus, Language, ViewCommand, ViewSide } from '../lib/types';
 import { createTranslator } from '../lib/i18n';
 import { boundsCenter, clamp, distance, expandBounds, fitView, panBy, zoomAt } from '../lib/geometry';
 import type { Point2, ViewTransform } from '../lib/geometry';
@@ -33,6 +33,7 @@ export interface BoardCanvasProps {
   showLabels: boolean;
   showConnections: boolean;
   layerVisibility?: BoardLayerVisibility;
+  highlightedLayer?: BoardLayerRef | null;
   measureMode: boolean;
   /** `automatic` = issued by the shell on its own (initial fit after a load): applied, but it is not a user change and is never persisted. */
   viewCommand: (ViewCommand & { automatic?: boolean }) | null;
@@ -242,6 +243,7 @@ function BoardCanvas(props: BoardCanvasProps) {
       cursor: cursorRef.current,
       selectionPulse,
       layerVisibility: current.layerVisibility,
+      highlightedLayer: current.highlightedLayer ?? null,
       interacting: dragRef.current !== null || wheelInteractingRef.current,
     };
     const list = panes();
@@ -346,7 +348,7 @@ function BoardCanvas(props: BoardCanvasProps) {
     requestOverlay(); reportStatus(true);
   }, [props.measureMode, requestOverlay, reportStatus]);
 
-  useEffect(() => { requestDraw(); }, [props.showLabels, props.showConnections, props.layerVisibility, props.theme, props.motion, props.layers, requestDraw]);
+  useEffect(() => { requestDraw(); }, [props.showLabels, props.showConnections, props.layerVisibility, props.highlightedLayer, props.theme, props.motion, props.layers, requestDraw]);
   // Switching a component layer off drops a hover that belonged to it at once instead of leaving its overlay on screen.
   useEffect(() => { clearHover(); }, [props.layerVisibility, clearHover]);
   // A language change only needs the localized measurement label repainted: overlay only, no camera or base redraw.

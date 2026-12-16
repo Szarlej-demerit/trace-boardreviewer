@@ -1,0 +1,1 @@
+- In the LAYERS panel a layer is switched on or off only with its checkbox; clicking the layer name highlights the name and brings that layer to the top of the board in the All view, and clicking the name again restores the default layer order.
