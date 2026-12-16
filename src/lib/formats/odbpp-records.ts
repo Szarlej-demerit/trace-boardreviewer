@@ -65,7 +65,7 @@ export function fields(line: string): string[] {
   return out;
 }
 /** `UNITS=MM|INCH` (any file) or the older `U MM|INCH` feature-file form; undefined when the line is not a units directive. */
-function unitsDirective(line: string): OdbUnits | 'invalid' | undefined {
+export function unitsDirective(line: string): OdbUnits | 'invalid' | undefined {
   const upper = line.toUpperCase();
   let value: string;
   if (upper.startsWith('UNITS')) {

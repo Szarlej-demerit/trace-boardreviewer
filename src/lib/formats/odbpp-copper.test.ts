@@ -165,6 +165,20 @@ describe('ODB++ copper and drill records', () => {
     expect(board.copper!.lines[0].width).toBeCloseTo(25.4, 9);
   });
 
+  it('reads the legacy ODB++ 7 U MM units directive in feature and tool files without rescaling them as inches', () => {
+    const board = readFiles(withCopper({
+      'steps/pcb/layers/top/features': TOP.replace('UNITS=MM', 'U MM'),
+      'steps/pcb/layers/drill/tools': TOOLS.replace('UNITS=MM', 'U MM'),
+    }));
+    expect(board.copper!.pads[0].x).toBeCloseTo(10, 9);
+    expect(board.copper!.pads[0].width).toBeCloseTo(0.6, 9);
+    expect(board.copper!.lines[0].x2).toBeCloseTo(3, 9);
+    expect(board.copper!.lines[0].width).toBeCloseTo(0.3, 9);
+    expect(board.copper!.holes[0].width).toBeCloseTo(0.9, 9);
+    expect(board.copper!.holes.map(hole => hole.plating)).toEqual(['plated', 'non-plated', 'non-plated', 'unknown', 'via']);
+    expect(messagesOf(board).some(message => message.includes('no UNITS directive'))).toBe(false);
+  });
+
   it('keeps the board unchanged when the product has no copper or drill records', () => {
     const record = writeJob();
     delete record['steps/pcb/layers/top/features'];

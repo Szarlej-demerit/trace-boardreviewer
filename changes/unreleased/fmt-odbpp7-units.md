@@ -1,0 +1,1 @@
+- ODB++ 7 files now read the legacy `U MM` / `U INCH` units directive in feature, drill and tool files too, so their copper, silkscreen and holes use the same scale as components and the board profile; legacy inch-rounded tool sizes match the hole diameters within a fraction of a micrometre.

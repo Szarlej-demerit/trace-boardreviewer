@@ -20,7 +20,7 @@
  * paste and mask. Every skipped record is counted and reported in an import note.
  */
 import type { BoardCopper, BoardSilk, CopperArc, CopperLayerInfo, CopperLayerSide, CopperLine, CopperPad, CopperPolygon, CopperSide, DrillHole, Point, SilkLayerInfo } from '../types';
-import { arcPoints, MM_PER_UNIT, type OdbUnits } from './odbpp-records';
+import { arcPoints, MM_PER_UNIT, unitsDirective, type OdbUnits } from './odbpp-records';
 
 /** Most copper and drill records one board may hold; above it the copper data is not read at all (and the import says so). */
 export const COPPER_RECORD_LIMIT = 1_000_000;
@@ -64,9 +64,9 @@ export function parseFeatures(text: string): FeatureFile {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line[0] === '#') continue;
-    if (line.startsWith('UNITS=')) {
-      const value = line.slice(6).trim().toUpperCase();
-      if (units === undefined && (value === 'MM' || value === 'INCH')) units = value;
+    const declaredUnits = unitsDirective(line);
+    if (declaredUnits !== undefined) {
+      if (units === undefined && declaredUnits !== 'invalid') units = declaredUnits;
       continue;
     }
     const symbol = /^\$(\d+)\s+(\S+)/.exec(line);
@@ -160,10 +160,8 @@ export function parseTools(text: string): ToolFile {
     if (/^TOOLS\s*\{$/i.test(line)) { current = { type: '', size: null }; continue; }
     if (line === '}') { if (current) tools.push({ type: current.type.toUpperCase(), size: current.size }); current = null; continue; }
     if (!current) {
-      if (line.startsWith('UNITS=')) {
-        const value = line.slice(6).trim().toUpperCase();
-        if (units === undefined && (value === 'MM' || value === 'INCH')) units = value;
-      }
+      const declaredUnits = unitsDirective(line);
+      if (units === undefined && (declaredUnits === 'MM' || declaredUnits === 'INCH')) units = declaredUnits;
       continue;
     }
     const equals = line.indexOf('=');
@@ -388,7 +386,8 @@ export function readCopper(plan: CopperPlan, io: CopperLayerIO): CopperResult {
       // Plating: the tools whose diameter (slots: their short side) equals the hole's.
       const target = symbol.shape === 'round' ? width : Math.min(width, height);
       const types = new Set<string>();
-      if (tools) for (const tool of tools.tools) if (tool.size !== null && Math.abs(tool.size * toolScale - target) < 1e-6) types.add(tool.type);
+      // Legacy inch tool files round the mils to a few decimals, so the millimetre diameter can differ from the pad symbol by a fraction of a micrometre.
+      if (tools) for (const tool of tools.tools) if (tool.size !== null && Math.abs(tool.size * toolScale - target) < 1e-4) types.add(tool.type);
       const plating = platingOf(types);
       if (plating === 'unknown') skipped.noPlating++;
       const hole: DrillHole = { x: record.x * scale, y: record.y * scale, shape: symbol.shape, width, height, rotation: orientOk ? traceAngle(record.angle ?? 0, record.orient === '9') : 0, plating };
