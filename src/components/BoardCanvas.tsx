@@ -10,6 +10,7 @@ import { cameraToView, sameCamera, viewShowsBoard, viewToCamera } from './board-
 import type { BoardCamera } from './board-camera';
 import { hitTestBoard } from './board-hit-test';
 import { hitTestCopper } from './board-copper-hit';
+import { netFocusBounds } from './board-net-focus';
 import { bindCanvasRecovery } from './board-canvas-recovery';
 import type { CanvasRecovery } from './board-canvas-recovery';
 import { BOARD_PALETTES } from './board-palette';
@@ -17,7 +18,7 @@ import { Canvas2DBoardRenderer } from './board-render-2d';
 import type { Layer2D } from './board-render-2d';
 import type { BoardRenderState, RenderStats } from './board-renderer';
 import { buildBoardScene } from './board-scene';
-import { bitmapSize, canvasToBoard, fullPane, paneAt, rasterPlacement } from './board-view';
+import { bitmapSize, canvasToBoard, focusView, fullPane, paneAt, rasterPlacement } from './board-view';
 import type { BoardPane } from './board-view';
 
 export interface BoardCanvasProps {
@@ -515,10 +516,12 @@ function BoardCanvas(props: BoardCanvasProps) {
         break;
       case 'center-selection': {
         const selected = props.selectedComponentId ? scene.componentsById.get(props.selectedComponentId) : undefined;
-        if (!selected) break;
-        const b = selected.bounds;
-        const target = Math.min(width * 0.42 / Math.max(b.maxX - b.minX + 4, 1), height * 0.42 / Math.max(b.maxY - b.minY + 4, 1));
-        moveView({ ...view, center: boundsCenter(b), scale: Math.min(60, Math.max(view.scale, target)) }, true);
+        const netBounds = !selected && props.selectedNet
+          ? netFocusBounds(props.board, props.selectedNet, props.side, props.layerVisibility, props.index ?? boardIndexOf(props.board))
+          : null;
+        const bounds = selected?.bounds ?? netBounds;
+        if (!bounds) break;
+        moveView(focusView(view, bounds, width, height, !selected), true);
         break;
       }
     }

@@ -1,4 +1,4 @@
-import { boardToScreen, orientPoint, screenToBoard, viewportBounds } from '../lib/geometry';
+import { boardToScreen, boundsCenter, orientPoint, screenToBoard, viewportBounds } from '../lib/geometry';
 import type { Bounds2, Point2, ViewTransform } from '../lib/geometry';
 import type { ViewSide } from '../lib/types';
 
@@ -58,6 +58,16 @@ export function screenMatrix(pane: BoardPane, dpr: number): Matrix2D {
  */
 export function bitmapSize(width: number, height: number, dpr: number): { width: number; height: number } {
   return { width: Math.floor(width * dpr), height: Math.floor(height * dpr) };
+}
+
+/**
+ * Centers a selection and zooms in toward its bounds, keeping the current zoom when already closer. A net can span the
+ * board, so `allowZoomOut` fits the whole highlighted area even when the view was closer before.
+ */
+export function focusView(view: ViewTransform, bounds: Bounds2, width: number, height: number, allowZoomOut = false): ViewTransform {
+  const target = Math.min(width * 0.42 / Math.max(bounds.maxX - bounds.minX + 4, 1), height * 0.42 / Math.max(bounds.maxY - bounds.minY + 4, 1));
+  const scale = allowZoomOut ? Math.max(0.1, Math.min(60, target)) : Math.min(60, Math.max(view.scale, target));
+  return { ...view, center: boundsCenter(bounds), scale };
 }
 
 /**

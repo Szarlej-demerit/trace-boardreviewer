@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { boardToScreen, orientPoint, screenToBoard, viewportBounds } from '../lib/geometry';
 import type { Point2, ViewTransform } from '../lib/geometry';
-import { applyMatrix, bitmapSize, boardMatrix, boardToCanvas, canvasToBoard, coversCanvas, fullPane, MAIN_PANE, paneAt, paneToScreen, paneViewport, rasterPlacement, screenMatrix } from './board-view';
+import { applyMatrix, bitmapSize, boardMatrix, boardToCanvas, canvasToBoard, coversCanvas, focusView, fullPane, MAIN_PANE, paneAt, paneToScreen, paneViewport, rasterPlacement, screenMatrix } from './board-view';
 import type { BoardPane } from './board-view';
 
 const views: ViewTransform[] = [];
@@ -93,6 +93,34 @@ describe('board view: cached raster placement', () => {
       expect(rasterPlacement(from, { ...from, rotation: (rotation + 90) % 360 }, width, height, 1)).toBeNull();
       expect(rasterPlacement(from, { ...from, mirrored: !mirrored }, width, height, 1)).toBeNull();
     }
+  });
+});
+
+describe('board view: focusing a selection', () => {
+  const view: ViewTransform = { center: { x: 0, y: 0 }, scale: 2, rotation: 90, mirrored: true };
+  const bounds = { minX: 10, minY: 20, maxX: 14, maxY: 22 };
+
+  it('centers on the selection bounds and zooms in with the same fit formula as before', () => {
+    const next = focusView(view, bounds, 1000, 800);
+    expect(next.center).toEqual({ x: 12, y: 21 });
+    expect(next.rotation).toBe(view.rotation);
+    expect(next.mirrored).toBe(view.mirrored);
+    expect(next.scale).toBeCloseTo(Math.min(1000 * 0.42 / (4 + 4), 800 * 0.42 / (2 + 4)), 9);
+    expect(next.scale).toBeGreaterThan(view.scale);
+  });
+
+  it('keeps the current zoom when already closer and caps the target zoom', () => {
+    expect(focusView({ ...view, scale: 55 }, bounds, 1000, 800).scale).toBe(55);
+    expect(focusView(view, bounds, 100000, 100000).scale).toBe(60);
+  });
+
+  it('fits the whole net when zoomed out is allowed, even from a closer view', () => {
+    const target = Math.min(1000 * 0.42 / (4 + 4), 800 * 0.42 / (2 + 4));
+    expect(focusView({ ...view, scale: 80 }, bounds, 1000, 800, true).scale).toBeCloseTo(target, 9);
+    expect(focusView({ ...view, scale: 10 }, bounds, 1000, 800, true).scale).toBeCloseTo(target, 9);
+    expect(focusView({ ...view, scale: 80 }, bounds, 1000, 800, true).scale).toBeLessThan(80);
+    expect(focusView(view, bounds, 100000, 100000, true).scale).toBe(60);
+    expect(focusView({ ...view, scale: 5 }, { minX: 0, minY: 0, maxX: 1e9, maxY: 1e9 }, 1000, 800, true).scale).toBe(0.1);
   });
 });
 

@@ -34,7 +34,7 @@ import { DocumentsTab, SchematicTab, SplitDocumentPane } from './Tabs';
 import { forgetRemovedImageDrafts } from './DocumentViewer';
 import { TopBar } from './TopBar';
 import { Welcome, DROP_HINT } from './Welcome';
-import { PANEL_AUTO_COLLAPSE_BELOW, autoCollapsePanels, deriveSide, indexOfState, noteOf, resolvePanels } from './model';
+import { PANEL_AUTO_COLLAPSE_BELOW, autoCollapsePanels, deriveSide, focusesBoardSelection, indexOfState, noteOf, resolvePanels } from './model';
 import type { PanelPreference } from './model';
 import { useSettings } from './settings';
 import { OPEN_SETTINGS_EVENT, resolveShortcut } from './shortcuts';
@@ -172,7 +172,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   const firstNonce = useRef(true);
   useEffect(() => {
     if (firstNonce.current) { firstNonce.current = false; return; }
-    if (state.probe.nonce > 0 && selection.componentId) command('center-selection');
+    if (state.probe.nonce > 0 && focusesBoardSelection(selection, state.probe.origin)) command('center-selection');
   }, [state.probe.nonce]);
   useEffect(() => {
     const id = selection.componentId;

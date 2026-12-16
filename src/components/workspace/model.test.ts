@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SearchResult, SearchRow } from '../../lib/crossprobe';
 import type { Board, BoardComponent, BoardNote, BoardPin } from '../../lib/types';
-import { DOCUMENT_PANE_COMPACT_BELOW, PANEL_AUTO_COLLAPSE_BELOW, autoCollapsePanels, deriveSide, documentPaneCompact, noteMatches, normalizeMeasurements, resolvePanels } from './model';
+import { DOCUMENT_PANE_COMPACT_BELOW, PANEL_AUTO_COLLAPSE_BELOW, autoCollapsePanels, deriveSide, documentPaneCompact, focusesBoardSelection, noteMatches, normalizeMeasurements, resolvePanels } from './model';
 import { flattenResults, GROUP_LABEL, resultIdentity } from './search-model';
 
 const component = (id: string, ref: string, side: BoardComponent['side']): BoardComponent => ({ id, ref, value: '', package: '', side, bounds: { minX: 0, minY: 0, maxX: 1, maxY: 1 }, position: { x: 0, y: 0 }, rotation: 0, pinIds: [], outline: [] });
@@ -25,6 +25,20 @@ describe('deriveSide (B21)', () => {
     expect(deriveSide(board, { componentId: null, pinId: null, net: 'GND' }, 'bottom')).toBe('bottom');
     expect(deriveSide(board, { componentId: 'gone', pinId: 'nope', net: null }, 'top')).toBe('top');
     expect(deriveSide(null, { componentId: 't', pinId: null, net: null }, 'bottom')).toBe('bottom');
+  });
+});
+
+describe('board focus on selection', () => {
+  it('focuses the board for parts from any origin and for nets chosen in the schematic, documents or search', () => {
+    expect(focusesBoardSelection({ componentId: 'c1', pinId: null, net: null }, 'board')).toBe(true);
+    expect(focusesBoardSelection({ componentId: 'c1', pinId: 'p1', net: 'GND' }, 'schematic')).toBe(true);
+    expect(focusesBoardSelection({ componentId: null, pinId: null, net: 'GND' }, 'schematic')).toBe(true);
+    expect(focusesBoardSelection({ componentId: null, pinId: null, net: 'GND' }, 'document')).toBe(true);
+    expect(focusesBoardSelection({ componentId: null, pinId: null, net: 'GND' }, 'search')).toBe(true);
+  });
+  it('does not re-center on a board copper click that selects the net under the pointer', () => {
+    expect(focusesBoardSelection({ componentId: null, pinId: null, net: 'GND' }, 'board')).toBe(false);
+    expect(focusesBoardSelection({ componentId: null, pinId: null, net: null }, 'schematic')).toBe(false);
   });
 });
 

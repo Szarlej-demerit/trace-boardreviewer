@@ -1,4 +1,4 @@
-import type { BoardSelectionState, WorkspaceState } from '../../app/api';
+import type { BoardSelectionState, SelectionOrigin, WorkspaceState } from '../../app/api';
 import { boardIndexOf } from '../../lib/board-index';
 import type { BoardIndex } from '../../lib/board-index';
 import type { WorkspaceTab } from '../../lib/documents';
@@ -21,6 +21,14 @@ export function deriveSide(board: Board | null, selection: BoardSelectionState, 
     if (component && component.side !== 'both') return component.side;
   }
   return current;
+}
+
+/**
+ * Whether a go-to selection should move the board to the selected part or net. A board copper click selects the net
+ * under the pointer already on screen, while schematic, document and search selections bring the board to the target.
+ */
+export function focusesBoardSelection(selection: BoardSelectionState, origin: SelectionOrigin): boolean {
+  return !!selection.componentId || (!!selection.net && origin !== 'board');
 }
 
 /** The shared index of the open board: the one the core publishes, or, for a state assembled by hand (mocks, tests), the same shared index of `board`. */
