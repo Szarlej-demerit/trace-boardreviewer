@@ -1,0 +1,1 @@
+- The Selection panel now shows the selected schematic symbol's library id (`symbol.libId`) under its value; when the symbol has no value only the library id is shown.

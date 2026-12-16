@@ -11,6 +11,22 @@ import { useUi } from './ui-context';
 import { noteOf } from './model';
 import { modifierLabels } from './shortcuts';
 
+/** The placed schematic symbol the current schematic selection points at, if any. */
+export function selectedSchematicSymbol(view: WorkspaceApi['state']['probe']['schematic'], documents: WorkspaceApi['state']['documents']) {
+  const key = view?.selection.symbolKey;
+  if (!view || !key) return null;
+  const design = documents.find(doc => doc.record.id === view.documentId && doc.status === 'ready' && doc.design)?.design;
+  if (!design) return null;
+  const separator = key.indexOf('\u0000');
+  const instancePath = separator >= 0 ? key.slice(0, separator) : view.instancePath;
+  const symbolId = separator >= 0 ? key.slice(separator + 1) : '';
+  const instance = design.schematic.instances.find(item => item.path === instancePath)
+    ?? design.schematic.instances.find(item => item.path === view.instancePath)
+    ?? design.schematic.instances[0];
+  const def = instance ? design.schematic.defs.find(item => item.id === instance.defId) : undefined;
+  return def?.symbols.find(symbol => symbol.id === symbolId) ?? null;
+}
+
 export interface InspectorProps {
   api: WorkspaceApi;
   floating: boolean;
@@ -48,21 +64,10 @@ export function Inspector({ api, floating, activeDocumentId, onLocate, onEditNot
     for (const p of netPins) tally.set(p.componentId, (tally.get(p.componentId) || 0) + 1);
     return [...tally].map(([id, count]) => ({ component: index.componentById.get(id)!, pins: count })).filter(x => x.component).sort((a, b) => naturalOrder(a.component.ref, b.component.ref));
   }, [index, netPins]);
-  const schematicProperties = useMemo(() => {
-    const view = state.probe.schematic;
-    const key = view?.selection.symbolKey;
-    if (!view || !key) return [];
-    const design = state.documents.find(doc => doc.record.id === view.documentId && doc.status === 'ready' && doc.design)?.design;
-    if (!design) return [];
-    const separator = key.indexOf('\u0000');
-    const instancePath = separator >= 0 ? key.slice(0, separator) : view.instancePath;
-    const symbolId = separator >= 0 ? key.slice(separator + 1) : '';
-    const instance = design.schematic.instances.find(item => item.path === instancePath)
-      ?? design.schematic.instances.find(item => item.path === view.instancePath)
-      ?? design.schematic.instances[0];
-    const def = instance ? design.schematic.defs.find(item => item.id === instance.defId) : undefined;
-    return def?.symbols.find(symbol => symbol.id === symbolId)?.properties ?? [];
-  }, [state.probe.schematic, state.documents]);
+  const schematicSymbol = useMemo(() => selectedSchematicSymbol(state.probe.schematic, state.documents), [state.probe.schematic, state.documents]);
+  const schematicProperties = schematicSymbol?.properties ?? [];
+  const valueText = schematicSymbol ? schematicSymbol.value : selected?.value;
+  const libIdText = schematicSymbol?.libId ?? '';
   const noteTarget: NoteSubject | null = selected ? { componentId: selected.id, ...(selectedPin ? { pinId: selectedPin.id } : {}) } : null;
   const hasNote = selected ? !!noteOf(board, state.notes, selected.id, selectedPin?.id) : false;
 
@@ -79,7 +84,8 @@ export function Inspector({ api, floating, activeDocumentId, onLocate, onEditNot
     <div className="pane-title"><span>{t('inspector.title')}</span><Focus size={15} /></div>
     {selected ? <div className="inspector-content" key={selected.id}>
       <div className="part-hero"><span className="part-hero-icon"><PartIcon component={selected} size={26} /></span><div className="part-hero-text"><div className="hero-ref mono" title={selected.ref} data-testid="hero-ref">{selected.ref}</div><div className="hero-kind">{t(kindKey(selected))}</div></div><Tool label={t('inspector.copyRef')} testId="copy-ref" className="hero-copy" onClick={() => copy(selected.ref)}><Copy size={14} /></Tool></div>
-      {selected.value && <div className="part-value-full" title={selected.value}>{selected.value}</div>}
+      {valueText && <div className="part-value-full" title={valueText}>{valueText}</div>}
+      {libIdText && <div className="part-lib-id" data-testid="part-lib-id" title={libIdText}>{libIdText}</div>}
       <dl className="specs"><div><dt>{t('inspector.package')}</dt><dd title={selected.package}>{selected.package || '—'}</dd></div><div><dt>{t('inspector.side')}</dt><dd>{t(sideKey(selected.side))}</dd></div><div><dt>{t('inspector.position')}</dt><dd className="mono">{fmt.mm(selected.position.x)} · {fmt.mm(selected.position.y)} mm</dd></div><div><dt>{t('inspector.pins')}</dt><dd className="mono">{fmt.count(pins.length)}</dd></div></dl>
       <div className="selection-actions"><button type="button" className="outline-button locate-button" onClick={onLocate}><Focus size={15} />{t('inspector.locate')}</button><Tool label={t('common.note')} shortcut="N" testId="note-tool" active={hasNote} onClick={() => noteTarget && onEditNote(noteTarget)}><StickyNote size={16} /></Tool></div>
       <div className="section-heading">{t('inspector.pinsNets')}<span className="muted mono">{fmt.count(pins.length)}</span></div>
