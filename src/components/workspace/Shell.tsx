@@ -8,11 +8,8 @@ import type { Message } from '../../lib/i18n';
 import type { Board, BoardLayerRef, BoardLayerVisibility, ViewCommand, ViewSide } from '../../lib/types';
 import { unresolvedNotes } from '../../lib/note-keys';
 import type { NoteSubject } from '../../lib/note-keys';
-import SupportNotice from '../SupportNotice';
-import { errorNoticeOpen } from '../../lib/support-notice';
 import { noticeLifetimeMs } from '../../app/notice-lifetime';
 import ConfigNotice from '../ConfigNotice';
-import { useSupportStatus } from '../../lib/support-status';
 import type { BoardCamera } from '../board-camera';
 import { parseBoardCamera } from '../board-camera';
 import type { ViewerCamera, ViewerRotation } from '../viewer-contracts';
@@ -69,14 +66,6 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
     setTimeout(() => setLocalToasts(list => list.filter(toast => toast.id !== id)), error ? 7500 : 3000);
   }, []);
   const { settings, settingsRef, update, ready, theme, language, t, fmt, text } = useSettings(notify);
-  // The key dialog waits until the support notice is out of the way (or never shown), so the two never compete for attention.
-  const [supportSettled, setSupportSettled] = useState(false);
-  const onSupportSettled = useCallback(() => setSupportSettled(true), []);
-  const onSupportShown = useCallback(() => setSupportSettled(false), []);
-  const support = useSupportStatus(desktop);
-  const [supportRequested, setSupportRequested] = useState(0);
-  // The heart opens the optional reminder so a returning supporter can verify a payment.
-  const openSupportPage = useCallback(() => setSupportRequested(value => value + 1), []);
   const copy = useCallback((value: string) => { navigator.clipboard.writeText(value).then(() => notify({ key: 'toast.copied' }), () => notify({ key: 'toast.clipboardUnavailable' }, true)); }, [notify]);
   const ui = useMemo<UiContextValue>(() => ({ t, fmt, language, text, copy }), [t, fmt, language, text, copy]);
 
@@ -85,6 +74,10 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   const [netVisible, setNetVisible] = useState(true);
   const [measure, setMeasure] = useState(false);
   const [layerVisibility, setLayerVisibility] = useState<BoardLayerVisibility>(() => ({ components: { top: true, bottom: true }, copper: {}, silkscreen: {} }));
+  const [highlightedLayer, setHighlightedLayer] = useState<BoardLayerRef | null>(null);
+  const highlightLayer = useCallback((kind: LayerToggleKind, id: string) => {
+    setHighlightedLayer(previous => previous && previous.kind === kind && previous.id === id ? null : { kind, id });
+  }, []);
   const toggleLayer = useCallback((kind: LayerToggleKind, id?: string) => {
     setLayerVisibility(previous => {
       if (kind === 'components') {
@@ -96,10 +89,6 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
       const current = previous[key][id] !== false;
       return { ...previous, [key]: { ...previous[key], [id]: !current } };
     });
-  }, []);
-  const [highlightedLayer, setHighlightedLayer] = useState<BoardLayerRef | null>(null);
-  const highlightLayer = useCallback((kind: LayerToggleKind, id: string) => {
-    setHighlightedLayer(previous => previous && previous.kind === kind && previous.id === id ? null : { kind, id });
   }, []);
   const setAllLayers = useCallback((visible: boolean) => {
     setLayerVisibility(visibilityWithAllLayers(board, visible));
@@ -362,9 +351,6 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   const content = !board ? null : split.enabled ? <SplitLayout ratio={split.ratio} onRatio={ratio => actions.setSplit({ ratio })} left={boardArea} right={rightPane} />
     : activeTab === 'board' ? boardArea : activeTab === 'schematic' ? schematicTab : documentsTab('aside');
   const toasts: Array<{ id: number; kind: Notice['kind']; message: Message }> = [...state.notices, ...localToasts].slice(-3);
-  // An error notice (a refused start-up, external or in-app open) is on screen until closed or timed out; the support dialog is a native
-  // modal that would cover it, so the dialog waits for it.
-  const errorNotice = errorNoticeOpen(state.notices);
 
   return <UiContext.Provider value={ui}>
     <div className={'app ' + (focusLayout ? 'focus-mode' : '')} data-testid="app" data-theme-mode={theme} style={ready ? undefined : { visibility: 'hidden' }}
@@ -374,7 +360,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
       <input ref={docInput} className="hidden-input" type="file" multiple aria-label={t('documents.attachDocuments')} data-testid="document-file-input" onChange={e => pickedFiles(e.target, files => actions.attachFiles(files))} />
       <Probe id="shell"><TopBar t={t} hasBoard={!!board} boardName={board?.name || t('board.unnamed')} format={board?.format ?? ''} fileName={state.import.file?.name ?? ''} filePath={state.import.file?.path ?? ''} componentCount={counts.components} layoutName={layoutName}
         activeTab={activeTab} splitEnabled={split.enabled} documentCount={documents.length} schematicCount={documents.filter(d => d.record.kind === 'schematic').length} focusLayout={focusLayout} leftOpen={panels.left} rightOpen={panels.right} maximized={maximized} desktop={desktop}
-        onTab={onTab} onSplit={toggleSplit} onOpen={open} onHome={onHome} onToggleFocus={onToggleFocus} onSettings={openSettings} onPanels={onPanels} onSupport={openSupportPage} onDevices={deviceDatabaseVisible(desktop?.qaDeviceDatabase) ? () => setModal('devices') : undefined} supportHidden={!support.ready || support.active} /></Probe>
+        onTab={onTab} onSplit={toggleSplit} onOpen={open} onHome={onHome} onToggleFocus={onToggleFocus} onSettings={openSettings} onPanels={onPanels} onDevices={deviceDatabaseVisible(desktop?.qaDeviceDatabase) ? () => setModal('devices') : undefined} /></Probe>
       <ConfigNotice t={t} />
       {board ? <>
         <div className="workspace" data-left={!focusLayout && panels.left ? 'open' : 'closed'} data-right={!focusLayout && panels.right ? 'open' : 'closed'} data-split={split.enabled} data-tab={activeTab}>
@@ -395,9 +381,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
       {modal === 'devices' && <DevicesDialog t={t} port={devicePort} onClose={closeModal} />}
       {modal === 'link' && <LinkDialog api={api} aliases={aliases} onCreate={createAlias} onRemove={removeAlias} onClose={closeModal} />}
       {noteTarget && <NoteDialog key={noteEditorKey(state.boardKey, noteTarget)} api={api} target={noteTarget} onClose={closeNote} />}
-      <SupportNotice ready={ready && support.ready} suppressed={support.active} requested={supportRequested} automatic={settings.supportNotice} blocked={!!modal || !!noteTarget || !!state.import.keyRequest || state.import.phase !== 'idle'} errorOpen={errorNotice} t={t} onShown={onSupportShown} onSettled={onSupportSettled} />
-      {/* The key dialog waits for the support notice: shown on top of it, its Esc cancelled the key request instead of skipping the notice (H3-03). The request itself stays pending in the core. */}
-      {supportSettled && state.import.keyRequest && <KeyDialog key={state.import.keyRequest.fileName + state.import.keyRequest.code} request={state.import.keyRequest} onSubmit={value => actions.submitKey(value)} onCancel={() => actions.cancelKeyRequest()} />}
+      {state.import.keyRequest && <KeyDialog key={state.import.keyRequest.fileName + state.import.keyRequest.code} request={state.import.keyRequest} onSubmit={value => actions.submitKey(value)} onCancel={() => actions.cancelKeyRequest()} />}
       {toasts.length > 0 && <div className="wsp-toasts" aria-live="polite">{toasts.map(toast => <div key={toast.id} className={'toast' + (toast.kind === 'error' ? ' error' : '')} role={toast.kind === 'error' ? 'alert' : 'status'} data-testid="toast">
         {toast.kind === 'error' ? <AlertCircle size={17} /> : <Check size={17} />}<span>{text(toast.message)}</span>
         <button type="button" aria-label={t('toast.close')} onClick={() => toast.id < 0 ? setLocalToasts(list => list.filter(item => item.id !== toast.id)) : actions.dismissNotice(toast.id)}><X size={14} /></button></div>)}</div>}

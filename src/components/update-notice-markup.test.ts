@@ -142,23 +142,23 @@ describe('SettingsDialog with and without the desktop bridge', () => {
     vi.stubGlobal('document', { activeElement: null });
     vi.stubGlobal('window', traceDesktop === undefined ? {} : { traceDesktop });
   };
-  const settings = (over: Partial<AppSettings> = {}): AppSettings => ({ language: 'en', theme: 'dark', layout: 'workshop', motion: true, showLabels: true, showConnections: true, supportNotice: false, updateCheck: true, ...over });
+  const settings = (over: Partial<AppSettings> = {}): AppSettings => ({ language: 'en', theme: 'dark', layout: 'workshop', motion: true, showLabels: true, showConnections: true, updateCheck: true, ...over });
   const dialog = (lang: Language, over: Partial<AppSettings> = {}): string => {
     const ui: UiContextValue = { t: createTranslator(lang), fmt: createFormatters(lang), language: lang, text: () => '', copy: () => undefined };
     return renderToStaticMarkup(createElement(UiContext.Provider, { value: ui }, createElement(SettingsDialog, { settings: settings({ language: lang, ...over }), onUpdate: () => undefined, onClose: () => undefined })));
   };
   const switches = (html: string): number => [...html.matchAll(/role="switch"/g)].length;
 
-  it.each(LANGUAGES)('%s: the Settings dialog has the four existing switches and no update rows, with or without the desktop bridge', (lang) => {
+  it.each(LANGUAGES)('%s: the Settings dialog has the three existing switches and no update rows, with or without the desktop bridge', (lang) => {
     stubPage(createFakeDesktop());
     const withDesktop = dialog(lang);
-    expect(switches(withDesktop)).toBe(4);
+    expect(switches(withDesktop)).toBe(3);
     expect(withDesktop).not.toMatch(/update-check|Check now|Check for updates/);
     const connections = withDesktop.indexOf(`<strong>${encode(catalog(lang)['settings.connections'])}</strong>`);
     expect(connections, 'the existing switches are still there').toBeGreaterThan(0);
     stubPage();
     const bare = dialog(lang);
-    expect(switches(bare)).toBe(4);
+    expect(switches(bare)).toBe(3);
     expect(bare).not.toMatch(/update-check|Check now|Check for updates/);
   });
 
@@ -169,7 +169,7 @@ describe('SettingsDialog with and without the desktop bridge', () => {
       expect(html).not.toMatch(/update-check|Check now|Check for updates/);
     }
     stubPage({ ...createFakeDesktop(), checkForUpdates: async () => ({ status: 'current' }) });
-    expect(switches(dialog('en'))).toBe(4);
+    expect(switches(dialog('en'))).toBe(3);
     expect(dialog('en')).not.toMatch(/update-check|Check now|Check for updates/);
   });
 });

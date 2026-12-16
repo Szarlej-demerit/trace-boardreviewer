@@ -1,0 +1,2 @@
+- Removed the "Support TRACE" button from the top bar and the "Support reminder" setting (the support reminder dialog is no longer mounted).
+- The language selector in Settings now offers English only; the selection menu remains.

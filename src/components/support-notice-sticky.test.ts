@@ -34,15 +34,14 @@ const T0 = 1_000_000;
 describe('the support dialog yields to an open error notice and records nothing (QA133-20261012-02)', () => {
   beforeEach(() => resetSupportNoticeLaunch());
 
-  it('the automatic reminder follows the supportNotice setting and is off unless enabled', () => {
-    expect(shell).toMatch(/<SupportNotice [^>]*automatic=\{settings\.supportNotice\}/);
-    expect(dialog).toMatch(/if \(!automatic\) \{ settled\.current\?\.\(\); return; \}/);
-    expect(dialog).toMatch(/if \(!ready \|\| visible \|\| suppressed\) return;/);
+  it('the shell no longer mounts the support notice or reads a support reminder setting', () => {
+    expect(shell).not.toContain('<SupportNotice');
+    expect(shell).not.toContain('settings.supportNotice');
+    expect(shell).not.toContain('supportSettled');
+    expect(dialog).toContain('if (!ready || visible || suppressed) return;');
   });
 
-  it('the shell and the dialog wire the error state through: the dialog yields and the shell passes it', () => {
-    expect(shell).toMatch(/const errorNotice = errorNoticeOpen\(state\.notices\)/);
-    expect(shell).toMatch(/<SupportNotice [^>]*errorOpen=\{errorNotice\}/);
+  it('the support dialog itself still yields to an open error notice and restores its claim', () => {
     expect(dialog).toMatch(/supportDialogYields\(visible, errorOpen\)/);
     expect(dialog).toMatch(/restoreSupportClaim\(claimMark\.current\.claimedAt\)/);
   });

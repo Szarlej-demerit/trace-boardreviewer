@@ -4,7 +4,7 @@ import type { Language, Message } from '../../lib/i18n';
 import type { AppSettings } from '../../lib/types';
 
 const SETTINGS_KEY = 'trace-settings';
-export const defaults: AppSettings = { language: 'hu', theme: 'dark', layout: 'workshop', motion: true, showLabels: true, showConnections: true, supportNotice: false, updateCheck: false, updateCheckAsked: false };
+export const defaults: AppSettings = { language: 'hu', theme: 'dark', layout: 'workshop', motion: true, showLabels: true, showConnections: true, updateCheck: false, updateCheckAsked: false };
 
 /** Each field is checked on its own: one damaged value falls back to its default without resetting the others, and a profile saved before a field existed gets that field's default. */
 export function savedSettings(value: unknown, fresh = false): AppSettings {
@@ -17,7 +17,6 @@ export function savedSettings(value: unknown, fresh = false): AppSettings {
     motion: typeof stored.motion === 'boolean' ? stored.motion : defaults.motion,
     showLabels: typeof stored.showLabels === 'boolean' ? stored.showLabels : defaults.showLabels,
     showConnections: typeof stored.showConnections === 'boolean' ? stored.showConnections : defaults.showConnections,
-    supportNotice: typeof stored.supportNotice === 'boolean' ? stored.supportNotice : defaults.supportNotice,
     updateCheck: typeof stored.updateCheck === 'boolean' ? stored.updateCheck : defaults.updateCheck,
     updateCheckAsked: typeof stored.updateCheckAsked === 'boolean' ? stored.updateCheckAsked : defaults.updateCheckAsked,
   };

@@ -24,7 +24,7 @@ const textOf = (html: string, pattern: RegExp): string => {
   expect(match, String(pattern)).not.toBeNull();
   return decode(match![1]);
 };
-const settings = (over: Partial<AppSettings> = {}): AppSettings => ({ language: 'en', theme: 'dark', layout: 'workshop', motion: true, showLabels: true, showConnections: true, supportNotice: false, updateCheck: true, ...over });
+const settings = (over: Partial<AppSettings> = {}): AppSettings => ({ language: 'en', theme: 'dark', layout: 'workshop', motion: true, showLabels: true, showConnections: true, updateCheck: true, ...over });
 const entry = (over: Partial<NetworkActivityEntry> = {}): NetworkActivityEntry => ({
   id: 1, time: '2026-10-07T10:00:00.000Z', kind: 'request', feature: 'update-check', method: 'GET', host: 'api.github.com', path: '/repos/example/example/releases/latest',
   outcome: 'ok', status: 200, bytes: 512, durationMs: 120, error: null, ...over,
@@ -194,10 +194,10 @@ describe('the Settings dialog with and without the bridge\'s network calls', () 
   const withNetwork = () => ({ ...createFakeDesktop(), getNetworkActivity: async () => report(), clearNetworkActivity: async () => undefined });
   const switches = (html: string): number => [...html.matchAll(/role="switch"/g)].length;
 
-  it.each(LANGUAGES)('%s: with the network calls the Network section follows the switches, inside the dialog above its footer; the switches stay four', (lang) => {
+  it.each(LANGUAGES)('%s: with the network calls the Network section follows the switches, inside the dialog above its footer; the switches stay three', (lang) => {
     stubPage(withNetwork());
     const html = dialog(lang);
-    expect(switches(html)).toBe(4);
+    expect(switches(html)).toBe(3);
     const network = html.indexOf('data-testid="network-section"');
     const footer = html.indexOf('class="modal-footer"');
     expect(network).toBeGreaterThan(0);
@@ -210,11 +210,11 @@ describe('the Settings dialog with and without the bridge\'s network calls', () 
     stubPage(createFakeDesktop());
     const older = dialog('en');
     expect(older).not.toContain('network-section');
-    expect(switches(older)).toBe(4);
+    expect(switches(older)).toBe(3);
     stubPage();
     const bare = dialog('en');
     expect(bare).not.toContain('network-section');
-    expect(switches(bare)).toBe(4);
+    expect(switches(bare)).toBe(3);
     stubPage({ ...createFakeDesktop(), getNetworkActivity: async () => report() });
     expect(dialog('en'), 'one of the two calls is not enough').not.toContain('network-section');
   });

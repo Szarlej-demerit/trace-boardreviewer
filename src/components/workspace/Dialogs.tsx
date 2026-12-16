@@ -3,8 +3,8 @@ import { useId, useState } from 'react';
 import type { KeyRequest } from '../../app/api';
 import { diagnosticSupported } from '../../app/diagnostic-session';
 import { validateKeyText } from '../../app/keys';
-import { LANGUAGE_NAMES, LANGUAGES, normalizeLanguage } from '../../lib/i18n';
-import type { Translator } from '../../lib/i18n';
+import { LANGUAGE_NAMES, normalizeLanguage } from '../../lib/i18n';
+import type { Language, Translator } from '../../lib/i18n';
 import type { AppSettings, Board, RecentFile } from '../../lib/types';
 import { networkActivitySupported } from '../../lib/network-activity';
 import { currentDesktop } from '../../lib/update-check';
@@ -13,6 +13,9 @@ import NoSandboxSettings from '../NoSandboxSettings';
 import { modifierLabels } from './shortcuts';
 import { Modal } from './ui';
 import { useUi } from './ui-context';
+
+/** Languages offered by the Settings language selector (the menu stays; only English is selectable). */
+export const SETTINGS_LANGUAGES: readonly Language[] = ['en'];
 
 /** The modifier names come from the platform (Ctrl / Alt, or Cmd / Option on a Mac); the handlers accept both. */
 const SHORTCUTS = (mod: string): ReadonlyArray<readonly [Parameters<Translator>[0], string]> => [
@@ -29,10 +32,10 @@ export function SettingsDialog({ settings, onUpdate, onClose, initialFocus }: { 
   // The theme and layout buttons form groups named by their headings (a <label> without a control named nothing).
   const appearanceId = useId(), layoutId = useId();
   return <Modal title={t('settings.title')} closeLabel={t('common.close')} initialFocus={initialFocus} close={onClose} testId="settings-dialog">
-    <div className="settings-section"><label className="settings-label" htmlFor="language-select">{t('settings.language')}</label><div className="select-field"><select id="language-select" className="settings-select" data-testid="language-select" value={language} aria-describedby="language-hint" onChange={e => { const next = normalizeLanguage(e.target.value); if (next) onUpdate({ language: next }); }}>{LANGUAGES.map(code => <option key={code} value={code} lang={code}>{LANGUAGE_NAMES[code]}</option>)}</select><ChevronDown size={15} aria-hidden="true" /></div><p id="language-hint" className="settings-hint">{t('settings.languageHint')}</p></div>
+    <div className="settings-section"><label className="settings-label" htmlFor="language-select">{t('settings.language')}</label><div className="select-field"><select id="language-select" className="settings-select" data-testid="language-select" value={language} aria-describedby="language-hint" onChange={e => { const next = normalizeLanguage(e.target.value); if (next) onUpdate({ language: next }); }}>{SETTINGS_LANGUAGES.map(code => <option key={code} value={code} lang={code}>{LANGUAGE_NAMES[code]}</option>)}</select><ChevronDown size={15} aria-hidden="true" /></div><p id="language-hint" className="settings-hint">{t('settings.languageHint')}</p></div>
     <div className="settings-section"><span className="settings-label" id={appearanceId}>{t('settings.appearance')}</span><div className="settings-options" role="group" aria-labelledby={appearanceId}>{(['dark', 'light', 'system'] as const).map(value => <button type="button" key={value} className={settings.theme === value ? 'selected' : ''} aria-pressed={settings.theme === value} data-testid={`theme-${value}`} onClick={() => onUpdate({ theme: value })}>{value === 'dark' ? <Moon size={17} /> : value === 'light' ? <Sun size={17} /> : <Square size={17} />}{t(value === 'dark' ? 'settings.themeDark' : value === 'light' ? 'settings.themeLight' : 'settings.themeSystem')}</button>)}</div></div>
     <div className="settings-section"><span className="settings-label" id={layoutId}>{t('settings.layout')}</span><div className="settings-options" role="group" aria-labelledby={layoutId}>{(['workshop', 'focus'] as const).map(value => <button type="button" key={value} aria-pressed={settings.layout === value} className={settings.layout === value ? 'selected' : ''} onClick={() => onUpdate({ layout: value })}>{value === 'workshop' ? <LayoutPanelLeft size={17} /> : <Maximize2 size={17} />}{t(value === 'workshop' ? 'layout.workshop' : 'layout.focus')}</button>)}</div></div>
-    <div className="setting-toggles"><label><span><strong>{t('settings.motion')}</strong><small>{t('settings.motionHint')}</small></span><input type="checkbox" role="switch" checked={settings.motion} onChange={e => onUpdate({ motion: e.target.checked })} /></label><label><span><strong>{t('settings.labels')}</strong><small>{t('settings.labelsHint')}</small></span><input type="checkbox" role="switch" checked={settings.showLabels} onChange={e => onUpdate({ showLabels: e.target.checked })} /></label><label><span><strong>{t('settings.connections')}</strong><small>{t('settings.connectionsHint')}</small></span><input type="checkbox" role="switch" checked={settings.showConnections} onChange={e => onUpdate({ showConnections: e.target.checked })} /></label><label><span><strong>{t('settings.supportNotice')}</strong><small>{t('settings.supportNoticeHint')}</small></span><input type="checkbox" role="switch" data-testid="support-notice-switch" checked={settings.supportNotice} onChange={e => onUpdate({ supportNotice: e.target.checked })} /></label></div>
+    <div className="setting-toggles"><label><span><strong>{t('settings.motion')}</strong><small>{t('settings.motionHint')}</small></span><input type="checkbox" role="switch" checked={settings.motion} onChange={e => onUpdate({ motion: e.target.checked })} /></label><label><span><strong>{t('settings.labels')}</strong><small>{t('settings.labelsHint')}</small></span><input type="checkbox" role="switch" checked={settings.showLabels} onChange={e => onUpdate({ showLabels: e.target.checked })} /></label><label><span><strong>{t('settings.connections')}</strong><small>{t('settings.connectionsHint')}</small></span><input type="checkbox" role="switch" checked={settings.showConnections} onChange={e => onUpdate({ showConnections: e.target.checked })} /></label></div>
     {networkActivitySupported(currentDesktop()) && <NetworkSettings t={t} language={language} settings={settings} />}
     <NoSandboxSettings t={t} />
     <div className="modal-footer"><span className="muted">{t('settings.autosave')}</span><button type="button" className="primary-button" onClick={onClose}><Check size={16} />{t('common.done')}</button></div>

@@ -9,7 +9,7 @@ import { savedSettings, defaults, startupLanguage } from './settings';
 beforeEach(() => { vi.stubGlobal('navigator', { languages: ['en-US'] }); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const stored = { language: 'de', theme: 'light', layout: 'focus', motion: false, showLabels: false, showConnections: false, supportNotice: false };
+const stored = { language: 'de', theme: 'light', layout: 'focus', motion: false, showLabels: false, showConnections: false };
 
 describe('startupLanguage: the first frame is in the saved language (TB-041)', () => {
   it('a saved language wins over the system language, so the first paint does not flash the detected one', () => {
@@ -25,21 +25,6 @@ describe('startupLanguage: the first frame is in the saved language (TB-041)', (
   it('an unusable saved value falls back to the system language, never to an invented one', () => {
     expect(startupLanguage('xx', ['de-DE'])).toBe('de');
     expect(startupLanguage(42, ['de-DE'])).toBe('de');
-  });
-});
-
-describe('supportNotice', () => {
-  it('is off by default for fresh profiles and profiles saved before this setting existed', () => {
-    expect(defaults.supportNotice).toBe(false);
-    expect(savedSettings({}, true).supportNotice).toBe(false);
-    const old = { language: 'de', theme: 'light', layout: 'focus', motion: false, showLabels: false, showConnections: false };
-    expect(savedSettings(old).supportNotice).toBe(false);
-  });
-
-  it('keeps a stored boolean and ignores a damaged value without touching the other settings', () => {
-    expect(savedSettings({ ...stored, supportNotice: true }).supportNotice).toBe(true);
-    expect(savedSettings({ ...stored, supportNotice: false }).supportNotice).toBe(false);
-    for (const bad of ['true', 1, null, [], {}]) expect(savedSettings({ ...stored, supportNotice: bad }).supportNotice).toBe(false);
   });
 });
 
@@ -79,12 +64,13 @@ describe('updateCheck', () => {
     }
   });
 
-  it('the settings object has exactly the expected fields including supportNotice, updateCheck and updateCheckAsked', () => {
-    expect(Object.keys(savedSettings({})).sort()).toEqual(['language', 'layout', 'motion', 'showConnections', 'showLabels', 'supportNotice', 'theme', 'updateCheck', 'updateCheckAsked']);
+  it('the settings object has exactly the expected fields including updateCheck and updateCheckAsked, with no support reminder setting', () => {
+    expect(Object.keys(savedSettings({})).sort()).toEqual(['language', 'layout', 'motion', 'showConnections', 'showLabels', 'theme', 'updateCheck', 'updateCheckAsked']);
   });
 
-  it('main.cjs and the renderer agree on the defaults (support notice off, check off, question not asked)', () => {
+  it('main.cjs and the renderer agree on the defaults (check off, question not asked) and carry no support reminder setting', () => {
     const main = readFileSync(new URL('../../../electron/main.cjs', import.meta.url), 'utf8');
-    expect(main).toMatch(/DEFAULT_SETTINGS = Object\.freeze\(\{[^}]*supportNotice: false[^}]*updateCheck: false, updateCheckAsked: false[^}]*\}\)/);
+    expect(main).toMatch(/DEFAULT_SETTINGS = Object\.freeze\(\{[^}]*updateCheck: false, updateCheckAsked: false[^}]*\}\)/);
+    expect(main).not.toContain('supportNotice');
   });
 });
