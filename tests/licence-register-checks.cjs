@@ -21,6 +21,7 @@ const PRODUCTION = {
   'fast-xml-parser': 'fast-xml-parser',
   fflate: 'fflate',
   'lucide-react': 'Lucide React',
+  'node-unrar-js': 'node-unrar-js',
   'pdfjs-dist': 'pdfjs-dist',
   react: 'React',
   'react-dom': 'React DOM',
@@ -56,7 +57,7 @@ test('every licence file the register links exists in assets/licenses', () => {
 
 test('the Electron licence text and the bundled MIT texts are present and non-empty', () => {
   for (const file of ['electron-LICENSE.electron.txt', 'scheduler-MIT.txt', 'strnum-MIT.txt', 'anynum-MIT.txt', 'fast-xml-builder-MIT.txt',
-    'is-unsafe-MIT.txt', 'path-expression-matcher-MIT.txt', 'xml-naming-MIT.txt']) {
+    'is-unsafe-MIT.txt', 'path-expression-matcher-MIT.txt', 'xml-naming-MIT.txt', 'node-unrar-js-MIT.txt']) {
     const text = read('assets', 'licenses', file);
     assert.ok(text.trim().length > 200, `assets/licenses/${file} must be the upstream licence text`);
   }

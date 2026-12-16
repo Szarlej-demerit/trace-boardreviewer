@@ -4,8 +4,8 @@
  *
  * Evidence is the same as the reader's own gate (sniffOdbpp in odbpp.ts): the entry names. gzip/compress/tar streams are inflated for at
  * most `HEAD_INFLATE` bytes and only their tar headers are read; a ZIP's local file headers are walked inside the window (a ZIP's central
- * directory sits at the end of the file, outside it). Entries that the window does not reach leave the verdict at "possible": the reader
- * decides when it has the whole file.
+ * directory sits at the end of the file, outside it); a RAR's block headers are walked without decompression (see rar-format.ts). Entries
+ * that the window does not reach leave the verdict at "possible": the reader decides when it has the whole file.
  */
 import { containerKind, DEFAULT_ODBPP_LIMITS, looksOdb, looksOdbUnsafe, normalizeEntryPath, odbTail, resolveLimits, sniffContainer, type OdbppContainer, type OdbppLimits } from './odbpp-archive';
 
@@ -79,13 +79,14 @@ export function sniffOdbppHead(head: Uint8Array, size: number): OdbppHeadSniff |
   const confidence = scaled(evidence.confidence);
   if (confidence) {
     const what = evidence.matrix && evidence.stepData ? 'matrix/matrix and step data' : evidence.matrix ? 'matrix/matrix' : evidence.stepData ? 'step data' : evidence.unsafe ? 'ODB++ names behind unsafe paths' : 'ODB++ directory names';
-    return { confidence, reason: `${container === 'tgz' ? 'gzip tar' : container === 'tar.Z' ? 'compressed tar' : container === 'tar' ? 'tar' : 'ZIP'} entries show ${what}`, container };
+    const label = container === 'tgz' ? 'gzip tar' : container === 'tar.Z' ? 'compressed tar' : container === 'tar' ? 'tar' : container === 'rar' ? 'RAR' : 'ZIP';
+    return { confidence, reason: `${label} entries show ${what}`, container };
   }
   // A compressed stream whose first block is no tar header is not a tar archive at all.
   if (tar === false) return null;
   // Nothing ODB++-like in the part of the archive the window shows. A tar that ends inside the window has no more entries; every other
   // stream may continue with the product model after the entries seen (and a compressed stream may expand past what is inspected).
   if (kind === 'tar' && complete) return null;
-  const reason = kind === 'zip' ? 'ZIP whose ODB++ entries may lie beyond the sniff window' : 'compressed or tar stream whose ODB++ entries may lie beyond the sniff window';
-  return { confidence: kind === 'zip' ? 5 : 8, reason, container };
+  const reason = kind === 'zip' ? 'ZIP whose ODB++ entries may lie beyond the sniff window' : kind === 'rar' ? 'RAR whose ODB++ entries may lie beyond the sniff window' : 'compressed or tar stream whose ODB++ entries may lie beyond the sniff window';
+  return { confidence: kind === 'zip' || kind === 'rar' ? 5 : 8, reason, container };
 }

@@ -331,6 +331,117 @@ export function rawZip(entries: RawZipEntry[], options: { omitDirectory?: boolea
   return Uint8Array.from(parts);
 }
 
+// --- RAR 4 / RAR 5 writers (stored members, complete headers and CRCs) for synthetic RAR containers ---
+
+const le16 = (value: number) => [value & 0xff, value >>> 8 & 0xff];
+const le32 = (value: number) => [value & 0xff, value >>> 8 & 0xff, value >>> 16 & 0xff, value >>> 24 & 0xff];
+const cksum = (bytes: Uint8Array) => crc(bytes);
+
+function joinBytes(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
+}
+
+function rar4Block(type: number, flags: number, body: number[]): Uint8Array {
+  const size = 7 + body.length;
+  const tail = Uint8Array.from([type, ...le16(flags), ...le16(size), ...body]);
+  return Uint8Array.from([...le16(cksum(tail) & 0xffff), ...tail]);
+}
+
+export interface RarWriteOptions {
+  /** Archive header flags (RAR 4) or archive flags (RAR 5); bit 0 = multi-volume, RAR 4 bit 7 = encrypted headers, RAR 5 bit 2 = solid. */
+  archiveFlags?: number;
+  /** Extra per-file flags merged into the RAR 4 file header flags (for example 0x0004 = encrypted). */
+  fileFlags?: Record<string, number>;
+  crcOverride?: Record<string, number>;
+  unpSizeOverride?: Record<string, number>;
+  method?: Record<string, number>;
+  /** Entries marked as encrypted (RAR 4 flag 0x0004; RAR 5 file encryption extra record 0x01). */
+  encrypt?: string[];
+  /** RAR 4 only: entries stored as Unix symbolic links (attribute 0xa1ff). */
+  link?: string[];
+  /** RAR 5 only: raw extra-area bytes appended to a file header (unknown records are skipped by RAR 5 readers). */
+  extra?: Record<string, Uint8Array>;
+  /** RAR 5 only: omit the data CRC-32 flag/field for an entry. */
+  omitCrc?: string[];
+}
+
+/** A synthetic RAR 4 archive with stored members (method 0x30); every block has its CRC16 and data CRC-32. */
+export function rar4Of(files: Record<string, string | Uint8Array>, options: RarWriteOptions = {}): Uint8Array {
+  const parts: Uint8Array[] = [Uint8Array.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00])];
+  parts.push(rar4Block(0x73, options.archiveFlags ?? 0, [...le16(0), ...le32(0)]));
+  for (const [name, source] of Object.entries(files)) {
+    const data = bytesOf(source), nameBytes = encoder.encode(name);
+    const encrypted = options.encrypt?.includes(name) || (options.fileFlags?.[name] ?? 0) & 0x0004;
+    const link = options.link?.includes(name);
+    const flags = 0x8000 | (options.fileFlags?.[name] ?? 0) | (encrypted ? 0x0004 : 0);
+    const body = [
+      ...le32(data.length), // packed size (stored)
+      ...le32(options.unpSizeOverride?.[name] ?? data.length),
+      3, // HOST_OS: Unix
+      ...le32(options.crcOverride?.[name] ?? cksum(data)),
+      ...le32(0), // DOS time
+      20, // UNP_VER 2.0
+      options.method?.[name] ?? 0x30, // METHOD: store
+      ...le16(nameBytes.length),
+      ...le32(link ? 0xa1ff : 0x81a4), // Unix regular file or symbolic link mode
+      ...nameBytes,
+    ];
+    parts.push(rar4Block(0x74, flags, body), data);
+  }
+  parts.push(rar4Block(0x7b, 0x4000, []));
+  return joinBytes(parts);
+}
+
+function vint(value: number): number[] {
+  const out: number[] = [];
+  let rest = value;
+  while (rest >= 0x80) { out.push((rest & 0x7f) | 0x80); rest = Math.floor(rest / 0x80); }
+  out.push(rest);
+  return out;
+}
+
+function rar5Block(type: number, body: number[]): Uint8Array {
+  const fields = [...vint(type), ...body];
+  const size = vint(fields.length);
+  const bytes = Uint8Array.from([...size, ...fields]);
+  return Uint8Array.from([...le32(cksum(bytes)), ...bytes]);
+}
+
+/** A synthetic RAR 5 archive with stored members (compression info 0); headers carry their CRC-32, files their data CRC-32. */
+export function rar5Of(files: Record<string, string | Uint8Array>, options: RarWriteOptions = {}): Uint8Array {
+  const parts: Uint8Array[] = [Uint8Array.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00])];
+  parts.push(rar5Block(1, [...vint(0), ...vint(options.archiveFlags ?? 0)]));
+  for (const [name, source] of Object.entries(files)) {
+    const data = bytesOf(source), nameBytes = encoder.encode(name);
+    const encryptedExtra = options.encrypt?.includes(name) ? Uint8Array.from([36, 0x01, 0, 0, 15, ...new Uint8Array(32)]) : new Uint8Array(0);
+    const extra = options.extra?.[name] ?? encryptedExtra;
+    const extraFlags = options.fileFlags?.[name] ?? 0;
+    const withCrc = !options.omitCrc?.includes(name);
+    const fileFlags = (withCrc ? 0x0004 : 0) | extraFlags;
+    const commonFlags = 0x0002 | (extra.length > 0 ? 0x0001 : 0);
+    const fields = [
+      ...vint(commonFlags),
+      ...(extra.length ? vint(extra.length) : []),
+      ...vint(data.length), // packed data size
+      ...vint(fileFlags),
+      ...vint(options.unpSizeOverride?.[name] ?? data.length),
+      ...vint(0x20), // attributes
+      ...(withCrc ? le32(options.crcOverride?.[name] ?? cksum(data)) : []),
+      ...vint(options.method?.[name] ?? 0), // compression info: method 0 = stored
+      ...vint(0), // host OS: Windows
+      ...vint(nameBytes.length),
+      ...nameBytes,
+      ...extra,
+    ];
+    parts.push(rar5Block(2, fields), data);
+  }
+  parts.push(rar5Block(5, [...vint(0), ...vint(0)]));
+  return joinBytes(parts);
+}
+
 // --- UNIX compress (LZW) writer, classic compress(1) layout ---
 
 /** LZW with 9..maxBits codes, block mode; emits CLEAR (and restarts the dictionary) when it is full if `clearWhenFull`. */

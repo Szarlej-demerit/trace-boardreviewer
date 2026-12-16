@@ -4,7 +4,7 @@ import { expectCostAtMost, expectScaling } from '../../test-support/timing';
 import { BoardFormatError } from './common';
 import { listOdbppSteps, openOdbpp, openOdbppFiles, parseOdbpp, parseOdbppFiles, readOdbpp, sniffOdbpp } from './odbpp';
 import {
-  bytesOf, CANONICAL, compressZ, flippedPlace, MATRIX_LAYERS, pinPositions, rooted, tarEntries, tarOf, tgzOf, writeJob, zipOf,
+  bytesOf, CANONICAL, compressZ, flippedPlace, MATRIX_LAYERS, pinPositions, rar4Of, rar5Of, rooted, tarEntries, tarOf, tgzOf, writeJob, zipOf,
   type FixtureComponent, type FixtureModel, type WriteOptions,
 } from './odbpp-fixture';
 
@@ -149,12 +149,14 @@ describe('ODB++ product model', () => {
 
 describe('containers and layouts', () => {
   const files = writeJob(), reference = shape(board(files));
-  it('gives the same board from gzip tar, plain tar, tar.Z, ZIP, a nested archive, deeper roots, .Z members, CRLF files and a file set', () => {
+  it('gives the same board from gzip tar, plain tar, tar.Z, ZIP, RAR 4/5, a nested archive, deeper roots, .Z members, CRLF files and a file set', () => {
     const z = Object.fromEntries(Object.entries(files).map(([path, text]) => /eda\/data$|components$|profile$/.test(path) ? [`${path}.Z`, compressZ(bytesOf(text))] : [path, text]));
     const variants: Array<[string, Board]> = [
       ['tar', parseOdbpp({ name: 'b.tar', data: tarOf(files) })!],
       ['tar.Z', parseOdbpp({ name: 'b.tar.Z', data: compressZ(tarOf(files)) })!],
       ['zip', parseOdbpp({ name: 'b.zip', data: zipOf(files) })!],
+      ['rar4', parseOdbpp({ name: 'b.rar', data: rar4Of(files) })!],
+      ['rar5', parseOdbpp({ name: 'b.rar', data: rar5Of(files) })!],
       ['nested', parseOdbpp({ name: 'b.zip', data: zipOf({ 'export/board.tgz': tgzOf(rooted(files, 'board/')), 'notes.txt': 'x' }) })!],
       ['job root', board(rooted(files, 'job/'))],
       ['two roots deep', board(rooted(files, 'export/odb/'))],
@@ -164,7 +166,7 @@ describe('containers and layouts', () => {
       ['map file set', openOdbppFiles({ name: 'job', files: new Map(Object.entries(files).map(([path, data]) => [path, bytesOf(data)])) }).board()],
     ];
     for (const [label, variant] of variants) expect(shape(variant), label).toEqual(reference);
-    expect(note(variants[3][1], /read from board\.tgz inside the archive/)).toBeDefined();
+    expect(note(variants.find(([label]) => label === 'nested')![1], /read from board\.tgz inside the archive/)).toBeDefined();
     expect(readOdbpp({ name: 'b.zip', data: zipOf(rooted(files, 'job/')) })!.root).toBe('job');
   });
 
@@ -422,6 +424,8 @@ describe('sniffing', () => {
     expect(sniffOdbpp(zipOf({ 'steps/pcb/layers/comp_+_top/components': 'CMP\n' }))).toMatchObject({ confidence: 0.8, container: 'zip' });
     expect(sniffOdbpp(tgzOf({ 'job/steps/pcb/layers/top/features': 'F 0\n' }))).toMatchObject({ confidence: 0.6 });
     expect(sniffOdbpp(zipOf({ 'board.tgz': tgzOf(files) }))).toMatchObject({ confidence: 0.98, container: 'zip', nested: 'board.tgz' });
+    expect(sniffOdbpp(rar4Of(files))).toMatchObject({ confidence: 0.98, container: 'rar' });
+    expect(sniffOdbpp(rar5Of(files))).toMatchObject({ confidence: 0.98, container: 'rar' });
     expect(sniffOdbpp(compressZ(tarOf(files)))).toMatchObject({ confidence: 0.98, container: 'tar.Z' });
   });
 });

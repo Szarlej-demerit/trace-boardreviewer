@@ -4,7 +4,7 @@ import { CERTAIN, SNIFF_BYTES } from '../../adapter';
 import { BoardFormatError } from '../../common';
 import { detectFormat, parseBoardAsync, parseBoardDetailed, sniffBoard } from '../../dispatch';
 import { utf8 } from '../../fixture';
-import { CANONICAL, rawZip, rooted, tarOf, tgzOf, writeJob, zipOf } from '../../odbpp-fixture';
+import { CANONICAL, rar5Of, rawZip, rooted, tarOf, tgzOf, writeJob, zipOf } from '../../odbpp-fixture';
 import fixtures from './fixtures';
 import adapter from './index';
 
@@ -19,7 +19,7 @@ describe('the ODB++ adapter in the registry', () => {
     expect(adapter).toMatchObject({ id: 'odbpp', kind: 'board', family: 'ECAD design' });
     expect(adapter.capability).toMatchObject({ status: 'open-tool-validated', validation: 'open-tool-files', electrical: 'nets' });
     expect(adapter.capability.openTool?.tool).toMatch(/kicad-cli/);
-    expect(adapter.extensions).toEqual(['.tgz', '.gz', '.tar', '.zip', '.z']);
+    expect(adapter.extensions).toEqual(['.tgz', '.gz', '.tar', '.zip', '.rar', '.z']);
   });
 
   it.each(fixtures.map(fixture => [fixture.label, fixture] as const))('reads %s through the dispatcher', (_label, fixture) => {
@@ -99,6 +99,8 @@ describe('the ODB++ adapter in the registry', () => {
     expect(verdict.best).toMatchObject({ id: 'odbpp', kind: 'board', status: 'open-tool-validated', variant: 'tgz', meta: { container: 'tgz' } });
     const zip = zipOf(folder);
     expect(sniffBoard(zip.subarray(0, SNIFF_BYTES), 'job.zip', zip.length).best).toMatchObject({ id: 'odbpp', variant: 'zip' });
+    const rar = rar5Of(folder);
+    expect(sniffBoard(rar.subarray(0, SNIFF_BYTES), 'job.rar', rar.length).best).toMatchObject({ id: 'odbpp', variant: 'rar', meta: { container: 'rar' } });
   });
 
   it('stops when the import is cancelled', async () => {

@@ -72,6 +72,13 @@ describe('bounded library format identification', () => {
     expect(verdict).toMatchObject({ format, kind });
     if (format === 'zip') expect(verdict.candidates.filter(c => c.format === 'zip')).toHaveLength(1);
   });
+  it('claims a RAR whose entry names show an ODB++ product model as a board archive, and leaves other RARs archives', async () => {
+    const { rar5Of, rooted, writeJob } = await import('../formats/odbpp-fixture');
+    const odb = rar5Of(rooted(writeJob(), 'job/'));
+    expect(sniffAny({ head: odb.subarray(0, SNIFF_BYTES), name: 'job.rar', size: odb.length })).toMatchObject({ format: 'odbpp', kind: 'board-archive' });
+    const other = rar5Of({ 'docs/readme.txt': 'hello' });
+    expect(sniffAny({ head: other.subarray(0, SNIFF_BYTES), name: 'other.rar', size: other.length })).toMatchObject({ format: 'rar', kind: 'archive' });
+  });
   it('does not mistake a spreadsheet or a schematic stored as an OLE compound file for an Altium board (the registry keeps the container only POSSIBLE under a foreign name)', () => {
     const xls = sniffAny({ head: cfb, name: 'bom.xls', size: cfb.length });
     expect(xls).toMatchObject({ format: 'xls', kind: 'spreadsheet' });

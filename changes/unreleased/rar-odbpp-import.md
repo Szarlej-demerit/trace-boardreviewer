@@ -1,0 +1,1 @@
+- ODB++ archives can now be opened from RAR 4 and RAR 5 files (`.rar`, stored, compressed or solid) as well as ZIP, TAR and gzip: the product model is unpacked in memory inside the import worker with the same entry, size and CRC-32 limits, and encrypted or multi-volume RARs are refused with a clear message.

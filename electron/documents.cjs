@@ -584,7 +584,7 @@ function assertSafeZipName(name) {
 }
 
 const defineValue = (target, key, value) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
-const COMPRESSED_EXTENSIONS = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp', '.zip', '.tgz', '.gz', '.fz']);
+const COMPRESSED_EXTENSIONS = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp', '.zip', '.rar', '.tgz', '.gz', '.fz']);
 
 // The manifest stored in the bundle: only the selected documents, paths relative to the bundle root
 // (never an absolute local path), cameras/split restricted to what is included.

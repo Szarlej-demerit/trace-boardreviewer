@@ -42,6 +42,32 @@ const DEV_WS_CSP_ENTRY = ' ws://127.0.0.1:5173';
 export function stripDevServerCsp(html: string): string {
   return html.replace(DEV_WS_CSP_ENTRY, '');
 }
+/**
+ * Inlines the UnRAR WebAssembly decoder (node-unrar-js) as a base64 string so the RAR reader starts synchronously inside
+ * the board and diagnostic workers, without a separate asset request. Only the decoder's `?inline` import is handled.
+ */
+function rarWasmInline(): Plugin {
+  const UNRAR_ESM = /\/node-unrar-js\/esm\/js\/[^/]+\.js$/;
+  return {
+    name: 'trace-rar-wasm',
+    enforce: 'pre',
+    load(id) {
+      const query = id.indexOf('?');
+      const file = query < 0 ? id : id.slice(0, query);
+      const normalized = file.replace(/\\/g, '/');
+      if (normalized.endsWith('/node-unrar-js/esm/js/unrar.wasm') && id.slice(query) === '?inline') {
+        this.addWatchFile(file);
+        return `export default ${JSON.stringify(readFileSync(file).toString('base64'))};`;
+      }
+      // node-unrar-js ships sourceMappingURL comments whose map files are not in the published package; strip the comments so
+      // every transform does not report a missing map for its wrapper files.
+      if (query < 0 && UNRAR_ESM.test(normalized)) {
+        return readFileSync(file, 'utf8').replace(/^\/\/# sourceMappingURL=.*$/gm, '');
+      }
+      return null;
+    },
+  };
+}
 function productionCsp(): Plugin {
   return { name: 'trace-production-csp', apply: 'build', transformIndexHtml: { order: 'post', handler: html => stripDevServerCsp(html) } };
 }
@@ -71,8 +97,12 @@ function buildStamp(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [pdfjsAssets(), productionCsp(), buildCommitMeta(), buildStamp()],
+  plugins: [rarWasmInline(), pdfjsAssets(), productionCsp(), buildCommitMeta(), buildStamp()],
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
+  // The RAR decoder's wrapper files and inlined WASM are loaded through the trace-rar-wasm plugin in dev as well as in builds.
+  optimizeDeps: { exclude: ['node-unrar-js'] },
+  // Vite bundles each worker with its own plugin list (the board and diagnostic workers both import the RAR decoder).
+  worker: { plugins: () => [rarWasmInline()] },
   build: { target: 'chrome140', sourcemap: false, assetsInlineLimit: 0 },
   // A test that parses a large input takes seconds on a busy machine; the default 5 s limit then fails a correct run. Timing is asserted
   // relative to a reference (src/test-support/timing.ts), so the limit only has to end a test that never returns.

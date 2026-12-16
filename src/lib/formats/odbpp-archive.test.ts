@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { expectCostAtMost } from '../../test-support/timing';
 import { BoardFormatError } from './common';
 import { containerKind, crc32, DEFAULT_ODBPP_LIMITS, normalizeEntryPath, odbTail, readContainer, resolveLimits, sniffContainer, treeFromFiles, unlzw } from './odbpp-archive';
-import { bytesOf, compressZ, crc, rawZip, rooted, tarEntries, tarOf, tgzOf, zipOf } from './odbpp-fixture';
+import { bytesOf, compressZ, crc, rar4Of, rar5Of, rawZip, rooted, tarEntries, tarOf, tgzOf, zipOf } from './odbpp-fixture';
 
 const limits = (overrides: Parameters<typeof resolveLimits>[0] = {}) => resolveLimits(overrides);
 const failure = (action: () => unknown): BoardFormatError => {
@@ -74,6 +74,8 @@ describe('containers', () => {
     expect(kept(tarOf(rootedJob))).toEqual(expected);
     expect(kept(compressZ(tarOf(rootedJob)))).toEqual(expected);
     expect(kept(zipOf(rootedJob))).toEqual(expected);
+    expect(kept(rar4Of(rootedJob))).toEqual(expected);
+    expect(kept(rar5Of(rootedJob))).toEqual(expected);
     expect([...treeFromFiles(Object.fromEntries(Object.entries(rootedJob).map(([path, data]) => [path, bytesOf(data)])), limits()).files.keys()].sort()).toEqual(expected);
     const tree = read(tgzOf(rootedJob))!;
     expect(tree).toMatchObject({ container: 'tgz', unsafePaths: 0, links: 0, duplicates: 0, compressedMembers: 0, endMissing: false });
@@ -178,7 +180,7 @@ describe('containers', () => {
 
   it('survives random corruption of every container with a board or a BoardFormatError only', () => {
     const random = rng(0xc0ffee);
-    const samples = [tgzOf(rooted(JOB, 'job/')), tarOf(rooted(JOB, 'job/')), zipOf(rooted(JOB, 'job/')), compressZ(tarOf(rooted(JOB, 'job/')))];
+    const samples = [tgzOf(rooted(JOB, 'job/')), tarOf(rooted(JOB, 'job/')), zipOf(rooted(JOB, 'job/')), rar4Of(rooted(JOB, 'job/')), rar5Of(rooted(JOB, 'job/')), compressZ(tarOf(rooted(JOB, 'job/')))];
     let errors = 0, trees = 0;
     for (let round = 0; round < 400; round++) {
       const sample = samples[round % samples.length], bytes = sample.slice();
@@ -214,7 +216,7 @@ describe('UNIX compress (LZW)', () => {
 describe('sniffing', () => {
   it('lists entry paths from a bounded prefix of each container kind', () => {
     const job = rooted(JOB, 'job/');
-    for (const [bytes, container] of [[tgzOf(job), 'tgz'], [tarOf(job), 'tar'], [zipOf(job), 'zip'], [compressZ(tarOf(job)), 'tar.Z']] as const) {
+    for (const [bytes, container] of [[tgzOf(job), 'tgz'], [tarOf(job), 'tar'], [zipOf(job), 'zip'], [rar4Of(job), 'rar'], [rar5Of(job), 'rar'], [compressZ(tarOf(job)), 'tar.Z']] as const) {
       const found = sniffContainer(bytes, limits())!;
       expect(found.container, container).toBe(container);
       expect(found.paths).toContain('job/matrix/matrix');

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { expectBoundedWork, expectCostAtMost, expectScaling } from '../../test-support/timing';
 import { BoardFormatError } from './common';
 import { parseOdbpp } from './odbpp';
-import { bytesOf, compressZ, rawZip, rooted, tarEntries, tarOf, tgzOf, writeJob, zipOf } from './odbpp-fixture';
+import { bytesOf, compressZ, rar4Of, rar5Of, rawZip, rooted, tarEntries, tarOf, tgzOf, writeJob, zipOf } from './odbpp-fixture';
 import { HEAD_INFLATE, pathEvidence, sniffOdbppHead, zipHeadNames } from './odbpp-sniff';
 
 const job = writeJob();
@@ -36,6 +36,9 @@ describe('sniffOdbppHead', () => {
     ['tar.Z', compressZ(tarOf(folder)), 'tar.Z'],
     ['ZIP', zipOf(folder), 'zip'],
     ['ZIP with the model at its root', zipOf(job), 'zip'],
+    ['RAR 4', rar4Of(folder), 'rar'],
+    ['RAR 5', rar5Of(folder), 'rar'],
+    ['RAR 5 with the model at its root', rar5Of(job), 'rar'],
   ] as const)('%s with the product model: LIKELY, above the 60 of the ZIP container', (_label, data, container) => {
     const found = sniff(data);
     expect(found?.container).toBe(container);
@@ -70,6 +73,8 @@ describe('sniffOdbppHead', () => {
     expect(sniff(tgz)).toMatchObject({ confidence: 8, container: 'tgz' });
     const plain = tarEntries(entries);
     expect(sniff(plain)).toMatchObject({ confidence: 8, container: 'tar' });
+    const rar = rar5Of({ 'photos/board.jpg': photo, ...folder });
+    expect(sniff(rar)).toMatchObject({ confidence: 5, container: 'rar' });
   });
 
   it('says nothing about bytes that cannot be an ODB++ archive', () => {
@@ -86,6 +91,7 @@ describe('sniffOdbppHead', () => {
     expect(sniff(tgzOf({ 'docs/readme.txt': 'hello' }))).toMatchObject({ confidence: 8, container: 'tgz' });
     expect(sniff(compressZ(tarOf({ 'docs/readme.txt': 'hello' })))).toMatchObject({ confidence: 8, container: 'tar.Z' });
     expect(sniff(zipOf({ 'docs/readme.txt': 'hello' }))).toMatchObject({ confidence: 5, container: 'zip' });
+    expect(sniff(rar5Of({ 'docs/readme.txt': 'hello' }))).toMatchObject({ confidence: 5, container: 'rar' });
   });
 
   it('reports a product model that sits behind unsafe paths instead of calling the archive unknown', () => {
@@ -96,7 +102,7 @@ describe('sniffOdbppHead', () => {
 
   it('agrees with the reader about damaged archives: whatever it claims, the sniff has seen', () => {
     const random = prng(0xface);
-    for (const [label, data] of [['tgz', tgzOf(folder)], ['zip', zipOf(folder)], ['tar', tarOf(folder)], ['tar.Z', compressZ(tarOf(folder))]] as const) {
+    for (const [label, data] of [['tgz', tgzOf(folder)], ['zip', zipOf(folder)], ['tar', tarOf(folder)], ['rar4', rar4Of(folder)], ['rar5', rar5Of(folder)], ['tar.Z', compressZ(tarOf(folder))]] as const) {
       const variants: Uint8Array[] = [];
       for (const cut of [4, 8, 16, 18, 30, 64, 200, 512, 700, 1024, 1500, 2500, 4000, data.length >> 1, data.length - 40, data.length - 1]) if (cut > 0 && cut < data.length) variants.push(data.subarray(0, cut));
       for (let round = 0; round < 40; round++) { const copy = data.slice(); copy[Math.floor(random() * copy.length)] ^= 1 << Math.floor(random() * 8); variants.push(copy); }
@@ -110,7 +116,7 @@ describe('sniffOdbppHead', () => {
 
   it('is total on hostile heads', () => {
     const random = prng(0xbadf00d);
-    const starts: number[][] = [[0x50, 0x4b, 3, 4], [0x1f, 0x8b, 8], [0x1f, 0x9d, 0x90], []];
+    const starts: number[][] = [[0x50, 0x4b, 3, 4], [0x1f, 0x8b, 8], [0x1f, 0x9d, 0x90], [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00], [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00], []];
     for (const start of starts) for (let round = 0; round < 60; round++) {
       const data = Uint8Array.from({ length: 200 + Math.floor(random() * 4000) }, () => Math.floor(random() * 256));
       data.set(start);

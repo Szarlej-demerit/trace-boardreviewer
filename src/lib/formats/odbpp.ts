@@ -25,6 +25,7 @@ import { sourceBaseName, type SourcePlatform } from './source-name';
 import { BoardFormatError, buildBoard, decodeText, note, TextDecodeError, type ParseInput, type RawPart, type RawPin } from './common';
 import { isLayerFileTail, odbTail, readContainer, resolveLimits, sniffContainer, treeFromFiles, type OdbppContainer, type OdbppLimits, type OdbppTree } from './odbpp-archive';
 import { pathEvidence } from './odbpp-sniff';
+import { scanRar } from './rar-format';
 import { readCopper, type CopperPlan, type CopperResult } from './odbpp-copper';
 import {
   FID, MM_PER_UNIT, parseCadNetlist, parseComponents, parseEdaData, parseKeyValues, parseMatrix, parseSurfaces,
@@ -114,7 +115,15 @@ export function openOdbpp(input: ParseInput, limits?: Partial<OdbppLimits>): Odb
   try {
     if (!(input?.data instanceof Uint8Array)) return null;
     const resolved = resolveLimits(limits);
-    if (!sniffOdbpp(input.data, resolved)) return null;
+    if (!sniffOdbpp(input.data, resolved)) {
+      // An encrypted or multi-volume RAR hides its entry names from the sniff, but its archive header still says why it is refused.
+      const scan = scanRar(input.data, 1);
+      if (scan?.headerEncrypted || scan?.volume) {
+        const tree = readContainer(input.data, resolved);
+        if (tree?.files.size) return source(tree, input.name, input.platform);
+      }
+      return null;
+    }
     const tree = readContainer(input.data, resolved);
     if (!tree) return null;
     return source(tree, input.name, input.platform);
@@ -136,7 +145,7 @@ export function listOdbppSteps(input: ParseInput, limits?: Partial<OdbppLimits>)
 
 const archiveName = (name: string, platform?: SourcePlatform) => {
   const base = sourceBaseName(name, platform);
-  return base.replace(/\.(?:tar\.gz|tar\.z|tgz|tar|zip)$/i, '') || base;
+  return base.replace(/\.(?:tar\.gz|tar\.z|tgz|tar|zip|rar)$/i, '') || base;
 };
 function text(data: Uint8Array, file: string): string {
   try { return decodeText(data); }

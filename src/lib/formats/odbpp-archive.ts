@@ -1,20 +1,24 @@
 /*
  * Original TRACE module (MIT). Bounded containers for ODB++ product models: gzip tar (.tgz/.tar.gz), plain tar, UNIX compress
- * (.tar.Z and single .Z members), ZIP (.zip, also one nested .tgz/.tar/.zip inside a ZIP) and an extracted directory given as a file set.
+ * (.tar.Z and single .Z members), ZIP (.zip, also one nested .tgz/.tar/.zip inside a ZIP), RAR 4/RAR 5 (.rar) and an extracted
+ * directory given as a file set.
  *
- * Sources: RFC 1952 (gzip), PKWARE APPNOTE.TXT 6.3 (ZIP, ZIP64), the POSIX ustar/pax interchange formats (see tar.ts) and the
- * ODB++ Design Format Specification 8.1 (file system, optional .Z compression). The LZW decoder follows the published behaviour of
- * the compress(1) format (9..16-bit codes, block-mode CLEAR, code groups padded at each width change); no implementation code was used.
- * gzip streams are inflated with fflate (MIT, already a dependency); ZIP members with the bounded inflater in compression.ts.
+ * Sources: RFC 1952 (gzip), PKWARE APPNOTE.TXT 6.3 (ZIP, ZIP64), the POSIX ustar/pax interchange formats (see tar.ts), the RAR 4/5
+ * format descriptions (see rar-format.ts) and the ODB++ Design Format Specification 8.1 (file system, optional .Z compression). The LZW
+ * decoder follows the published behaviour of the compress(1) format (9..16-bit codes, block-mode CLEAR, code groups padded at each width
+ * change); no implementation code was used. gzip streams are inflated with fflate (MIT, already a dependency); ZIP members with the
+ * bounded inflater in compression.ts; RAR members with the bundled UnRAR decoder in rar-archive.ts, in memory and only for selected files.
  *
  * Safety model: nothing is written to disk and only the few ODB++ files the reader needs are kept. Every entry path is normalized
  * (backslashes to slashes, "." dropped, case folded) and an absolute, drive-letter or ".." path is never used (it is counted and
  * disclosed). Links are never followed. Decompressed bytes are counted while they are produced, so a bomb stops at the stream budget;
- * kept bytes, entry counts and metadata sizes have their own budgets. ZIP members are checked against their declared size and CRC-32.
+ * kept bytes, entry counts and metadata sizes have their own budgets. ZIP and RAR members are checked against their declared size and CRC-32.
  */
 import { Gunzip } from 'fflate';
 import { BoardFormatError, MAX_IMPORT_BYTES } from './common';
 import { inflateRaw } from './compression';
+import { processRar, RarReadError } from './rar-archive';
+import { rarVersion, scanRar } from './rar-format';
 import { TarReader } from './tar';
 
 export interface OdbppLimits {
@@ -45,7 +49,7 @@ export function resolveLimits(limits: Partial<OdbppLimits> = {}): OdbppLimits {
   return merged;
 }
 
-export type OdbppContainer = 'tgz' | 'tar' | 'tar.Z' | 'zip' | 'files';
+export type OdbppContainer = 'tgz' | 'tar' | 'tar.Z' | 'zip' | 'rar' | 'files';
 export interface OdbppTree {
   container: OdbppContainer;
   /** Kept ODB++ files by normalized (lowercase, slash-separated) path, .Z members already decompressed. */
@@ -414,11 +418,12 @@ function tarPrefixPaths(feed: (sink: (chunk: Uint8Array) => void) => void, limit
   return paths;
 }
 
-export type ContainerKind = 'gzip' | 'compress' | 'zip' | 'tar';
+export type ContainerKind = 'gzip' | 'compress' | 'zip' | 'rar' | 'tar';
 export function containerKind(data: Uint8Array): ContainerKind | null {
   if (data.length >= 18 && data[0] === 0x1f && data[1] === 0x8b && data[2] === 8) return 'gzip';
   if (data.length >= 3 && data[0] === 0x1f && data[1] === 0x9d) return 'compress';
   if (isZip(data)) return 'zip';
+  if (rarVersion(data)) return 'rar';
   return isTarHeader(data) ? 'tar' : null;
 }
 
@@ -459,6 +464,10 @@ export function sniffContainer(data: Uint8Array, limits: OdbppLimits, depth = 0)
         return { container: 'tar.Z', paths, tar: probe.tar };
       }
       case 'tar': return { container: 'tar', paths: tarPrefixPaths(sink => sink(data.subarray(0, Math.min(data.length, cap))), limits) };
+      case 'rar': {
+        const scan = scanRar(data, limits.maxEntries, limits.maxPathLength);
+        return { container: 'rar', paths: scan ? scan.entries.map(entry => entry.name).filter(Boolean) : [] };
+      }
       case 'zip': {
         const entries = zipDirectory(data, limits);
         const paths = entries ? entries.map(entry => entry.name) : zipLocalNames(data, Math.min(limits.maxEntries, 4096));
@@ -528,6 +537,58 @@ export function readContainer(data: Uint8Array, limits: OdbppLimits, depth = 0):
         }
       }
       return collector.tree('zip');
+    }
+    case 'rar': {
+      const scan = scanRar(data, limits.maxEntries, limits.maxPathLength);
+      if (scan?.headerEncrypted) fail('encrypted RAR archives are not supported.', 'UNSUPPORTED_VARIANT');
+      if (scan?.volume) fail('multi-volume (split) RAR archives are not supported.', 'UNSUPPORTED_VARIANT');
+      if (scan?.tooMany) fail(`more than ${limits.maxEntries} entries.`, 'LIMIT_EXCEEDED');
+      if (scan) {
+        let declared = 0;
+        for (const entry of scan.entries) {
+          if (entry.directory || entry.link) continue;
+          declared += entry.size;
+          if (!Number.isSafeInteger(declared) || declared > limits.maxStreamBytes) {
+            fail(`the decompressed archive exceeds ${limits.maxStreamBytes} bytes.`, 'LIMIT_EXCEEDED');
+          }
+        }
+      }
+      const links = new Set((scan?.entries ?? []).filter(entry => entry.link).map(entry => entry.name));
+      const selected = new Map<string, string>();
+      try {
+        processRar(data, { maxEntries: limits.maxEntries, maxStreamBytes: limits.maxStreamBytes, maxEntryBytes: limits.maxEntryBytes }, {
+          onEntry(entry) {
+            const type = entry.directory ? 'directory' : links.has(entry.name) ? 'link' : 'file';
+            const path = collector.select(entry.name, type, entry.size);
+            if (path === null) return false;
+            if (entry.encrypted) fail(`entry ${path.slice(0, 120)} is encrypted; encrypted RAR archives are not supported.`, 'UNSUPPORTED_VARIANT');
+            selected.set(entry.name, path);
+            return true;
+          },
+          onFile(entry, bytes) {
+            const path = selected.get(entry.name);
+            if (!path) return;
+            if (bytes.length !== entry.size) fail(`entry ${path.slice(0, 120)} does not match its declared size.`);
+            if ((entry.crc !== 0 || bytes.length === 0) && crc32(bytes) !== (entry.crc >>> 0)) fail(`entry ${path.slice(0, 120)} fails its CRC-32 check.`);
+            collector.keep(path, bytes);
+          },
+        });
+      } catch (error) {
+        if (error instanceof BoardFormatError) throw error;
+        if (error instanceof RarReadError) {
+          switch (error.kind) {
+            case 'encrypted': return fail('encrypted RAR archives are not supported.', 'UNSUPPORTED_VARIANT');
+            case 'split':
+            case 'reference': return fail('multi-volume (split) RAR archives are not supported.', 'UNSUPPORTED_VARIANT');
+            case 'limit':
+            case 'memory': return fail(error.message, 'LIMIT_EXCEEDED');
+            case 'unsupported': return fail(error.message, 'UNSUPPORTED_VARIANT');
+            default: return fail(error.message || 'the RAR archive is damaged.');
+          }
+        }
+        return fail('the RAR archive is damaged.');
+      }
+      return collector.tree('rar');
     }
   }
 }

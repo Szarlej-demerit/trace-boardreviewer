@@ -11,7 +11,7 @@ const none = (): SniffVerdict => ({ kind: 'unknown', confidence: 0, certainty: '
 /**
  * Pure, total, head-only. No reads, archive expansion, parsing, key requests or content-sized allocations.
  * Boards and ZIP archives are identified by the format registry (the sniffs the dispatcher ranks, so a listing and an
- * import agree); documents and the kinds no board reader covers (RAR, 7z, gzip, spreadsheets, firmware) are classified here.
+ * import agree); documents and the kinds no board reader covers (RAR without an ODB++ layout, 7z, gzip, spreadsheets, firmware) are classified here.
  */
 export function sniffAny(input: SniffInput, registry: readonly FormatAdapter[] = [...BOARD_ADAPTERS, ...CONTAINER_ADAPTERS]): SniffVerdict {
   try {
@@ -24,7 +24,7 @@ export function sniffAny(input: SniffInput, registry: readonly FormatAdapter[] =
     const registered = rankAdapters(bounded, registry);
     const ranked: { candidate: SniffCandidate; owns: boolean }[] = registered.map(({ adapter, confidence, variant, needsKey }) => {
       const budget = 'maxInputBytes' in adapter.limits ? adapter.limits.maxInputBytes : adapter.limits.maxArchiveBytes;
-      return { candidate: { kind: adapter.kind === 'container' ? 'archive' : ['.zip', '.epro', '.tgz'].includes(extension) ? 'board-archive' : 'board', format: adapter.id, confidence, ...(variant ? { variant } : {}), ...(needsKey ? { needsKey } : {}), status: adapter.capability.status, ...(input.size > budget ? { tooLarge: true } : {}) }, owns: adapter.extensions.includes(extension) };
+      return { candidate: { kind: adapter.kind === 'container' ? 'archive' : ['.zip', '.epro', '.tgz', '.rar'].includes(extension) ? 'board-archive' : 'board', format: adapter.id, confidence, ...(variant ? { variant } : {}), ...(needsKey ? { needsKey } : {}), status: adapter.capability.status, ...(input.size > budget ? { tooLarge: true } : {}) }, owns: adapter.extensions.includes(extension) };
     });
     const add = (kind: LibraryKind, format: string, confidence: number) => ranked.push({ candidate: { kind, format, confidence }, owns: false });
     const doc = sniffDocument(head);
@@ -34,7 +34,9 @@ export function sniffAny(input: SniffInput, registry: readonly FormatAdapter[] =
     const zip = magic(0x50, 0x4b, 3, 4) || magic(0x50, 0x4b, 5, 6) || magic(0x50, 0x4b, 7, 8);
     // OOXML is only likely from local-head names; ZIP directory validation belongs to the scanner. The ZIP itself is the registry's container.
     if (zip && extension === '.xlsx' && t.includes('[Content_Types].xml') && t.includes('xl/')) add('spreadsheet', 'xlsx', 80);
-    if (magic(0x52, 0x61, 0x72, 0x21, 0x1a, 0x07)) add('archive', 'rar', 100);
+    const rar = magic(0x52, 0x61, 0x72, 0x21, 0x1a, 0x07);
+    // A RAR whose entry names show an ODB++ product model is claimed by the registry reader above; any other RAR stays an archive.
+    if (rar && !registered.some(({ adapter, confidence }) => adapter.id === 'odbpp' && confidence >= 50)) add('archive', 'rar', 100);
     if (magic(0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c)) add('archive', '7z', 100);
     if (magic(0x1f, 0x8b, 8)) add('archive', 'gzip', 100);
     if (magic(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1) && extension === '.xls') add('spreadsheet', 'xls', 70);
