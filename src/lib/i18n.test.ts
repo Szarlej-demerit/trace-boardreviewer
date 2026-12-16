@@ -226,6 +226,7 @@ const SAME_AS_ENGLISH: Readonly<Record<string, Allowance>> = {
   'native.dialog.kindImage': { languages: ['fr'], reason: 'cognate: "Images" is the French word for the image documents filter' },
   'native.content.pdf': { languages: 'all', reason: 'format abbreviation: "PDF" is the same word in every language' },
   'native.content.eagle': { languages: 'all', reason: 'product and format name: "EAGLE XML" is the same text in every language' },
+  'native.content.edif': { languages: 'all', reason: 'format name: "EDIF schematic" is kept as the same Latin format label in every language' },
   'native.menu.zoom': { languages: ['fr', 'it'], reason: '"Zoom" is the macOS menu word in French and Italian' },
   'kind.diode': { languages: ['de', 'fr'], reason: 'cognate: "Diode" is the German and French word' },
   'kind.transistor': { languages: ['de', 'fr', 'it'], reason: 'cognate: "Transistor" is the German, French and Italian word' },
@@ -240,7 +241,7 @@ const isAllowed = (table: Readonly<Record<string, Allowance>>, key: string, lang
   return entry !== undefined && (entry.languages === 'all' || entry.languages.includes(lang));
 };
 /** Keys whose Ukrainian value may stay Latin-only (pure templates are exempt by rule): format and product names, which the Ukrainian UI writes in Latin letters. */
-const UK_LATIN_ONLY_OK: ReadonlySet<string> = new Set(['native.dialog.familyGenCAD', 'native.dialog.familyBoardview', 'native.dialog.familyGerber', 'native.content.pdf', 'native.content.eagle']);
+const UK_LATIN_ONLY_OK: ReadonlySet<string> = new Set(['native.dialog.familyGenCAD', 'native.dialog.familyBoardview', 'native.dialog.familyGerber', 'native.content.pdf', 'native.content.eagle', 'native.content.edif']);
 
 // ---------------------------------------------------------------------------------------------
 // 1. Catalog completeness

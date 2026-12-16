@@ -44,20 +44,21 @@ const identity = (key) => key;
 const KINDS = Object.freeze({
   pdf: Object.freeze({ extensions: Object.freeze(['.pdf']) }),
   image: Object.freeze({ extensions: Object.freeze(['.png', '.jpg', '.jpeg', '.webp', '.svg']) }),
-  schematic: Object.freeze({ extensions: Object.freeze(['.kicad_sch', '.sch', '.lib', '.schdoc']) }),
+  schematic: Object.freeze({ extensions: Object.freeze(['.kicad_sch', '.sch', '.lib', '.schdoc', '.eds', '.edif']) }),
 });
 const KIND_NAMES = Object.freeze(Object.keys(KINDS));
 // Content formats each extension may carry; the first entry's kind is the extension's kind.
 const EXTENSION_CONTENT = Object.freeze({
   '.pdf': ['pdf'], '.png': ['png'], '.jpg': ['jpeg'], '.jpeg': ['jpeg'], '.webp': ['webp'], '.svg': ['svg'],
   '.kicad_sch': ['kicad_sch'], '.sch': ['eeschema', 'eagle', 'kicad_sch'], '.lib': ['eeschema-lib'], '.schdoc': ['altium-sch'],
+  '.eds': ['edif'], '.edif': ['edif'],
 });
 const CONTENT = Object.freeze({
   pdf: { kind: 'pdf' }, png: { kind: 'image' }, jpeg: { kind: 'image' },
   webp: { kind: 'image' }, svg: { kind: 'image' },
   kicad_sch: { kind: 'schematic' }, eeschema: { kind: 'schematic' },
   'altium-sch': { kind: 'schematic' },
-  eagle: { kind: 'schematic' }, 'eeschema-lib': { kind: 'schematic' },
+  eagle: { kind: 'schematic' }, 'eeschema-lib': { kind: 'schematic' }, edif: { kind: 'schematic' },
 });
 // The content names of the mismatch message come from the catalogue (the literal keys keep them visible to the catalogue checks).
 function contentLabel(format, t) {
@@ -72,6 +73,7 @@ function contentLabel(format, t) {
     case 'altium-sch': return t('native.content.altiumSch');
     case 'eagle': return t('native.content.eagle');
     case 'eeschema-lib': return t('native.content.eeschemaLib');
+    case 'edif': return t('native.content.edif');
     default: return format;
   }
 }
@@ -183,6 +185,7 @@ function inspectContent(data) {
   const utf16 = utf16Label(head);
   if (utf16 === null && head.includes(0)) return found(null);
   const text = (utf16 === null ? head.toString('utf8') : new TextDecoder(utf16).decode(head)).replace(/^\uFEFF/, '').trimStart();
+  if (/^\(\s*edif(?:\s|\(|$)/i.test(text)) return found('edif');
   if (text.startsWith('(kicad_sch')) return found('kicad_sch');
   if (text.startsWith('EESchema Schematic File')) return found('eeschema');
   if (text.startsWith('EESchema-LIBRARY')) return found('eeschema-lib');

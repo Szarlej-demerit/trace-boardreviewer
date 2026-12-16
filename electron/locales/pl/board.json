@@ -54,6 +54,7 @@
   "inspector.connections": "{pins} · {components}",
   "inspector.emptyTitle": "Wybierz element",
   "inspector.emptyText": "Kliknij płytkę lub wyszukaj po oznaczeniu, wartości albo sieci.",
+  "inspector.properties": "W?a?ciwo?ci",
   "inspector.schematic": "Schemat",
   "inspector.documents": "Dokumenty",
   "inspector.notes": "Notatki",

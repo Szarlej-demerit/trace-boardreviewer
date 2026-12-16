@@ -54,6 +54,7 @@
   "inspector.connections": "{pins} · {components}",
   "inspector.emptyTitle": "Select a component",
   "inspector.emptyText": "Click the board, or search by reference, value or net.",
+  "inspector.properties": "Properties",
   "inspector.schematic": "Schematic",
   "inspector.documents": "Documents",
   "inspector.notes": "Notes",

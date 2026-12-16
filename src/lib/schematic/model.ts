@@ -18,7 +18,7 @@
 import { boundText } from '../bounded-text';
 import type { SourcePlatform } from '../formats/source-name';
 
-export type SchematicFormat = 'kicad-sch' | 'kicad-legacy-sch' | 'eagle-sch' | 'altium-sch';
+export type SchematicFormat = 'kicad-sch' | 'kicad-legacy-sch' | 'eagle-sch' | 'altium-sch' | 'edif';
 
 export interface SchPoint { x: number; y: number }
 export interface SchBounds { minX: number; minY: number; maxX: number; maxY: number }
@@ -40,6 +40,12 @@ export interface SchPin {
   body: SchPoint;
   type: SchPinType;
   hidden: boolean;
+  /** False when the source hides the pin number / pin name text while still drawing the pin (EDIF display visibility). */
+  showNumber?: boolean;
+  showName?: boolean;
+  /** Text heights in mm from the source file (EDIF display textHeight); the viewer falls back to its pin text size. */
+  numberSize?: number;
+  nameSize?: number;
   /** Library unit the pin belongs to; 0 = common to every unit. */
   unit: number;
   /**
@@ -61,7 +67,10 @@ export interface SchTextGraphic {
 }
 export type SchGraphic = SchPolyline | SchRect | SchCircle | SchTextGraphic;
 
-export interface SchField { name: string; value: string; at?: SchPoint; angle?: number; hidden: boolean }
+export interface SchField { name: string; value: string; at?: SchPoint; angle?: number; anchor?: 'start' | 'middle' | 'end'; size?: number; hidden: boolean }
+
+/** One source property (EDIF `property ... (string ...)`) shown by the inspector for a selected symbol. */
+export interface SchProperty { name: string; value: string }
 
 export interface SchSymbol {
   /** KiCad uuid; EAGLE `${part}:${gate}`; legacy KiCad `${timestamp}` or `sym${index}` when absent. */
@@ -89,6 +98,8 @@ export interface SchSymbol {
   /** Body graphics of the placed unit/body style, absolute. */
   graphics: SchGraphic[];
   fields: SchField[];
+  /** Source properties with their string values (EDIF property nodes), when the format supplies them. */
+  properties?: SchProperty[];
   /** Power symbol (KiCad `power` library flag, EAGLE supply gate): ties every connected wire to the GLOBAL net `net`. */
   power?: { net: string };
   /** true for #PWR/#FLG style symbols that are not parts of the bill of materials (never cross-probed to the board). */
@@ -112,6 +123,10 @@ export interface SchLabel {
   /** Anchor point; `angle` is the direction the label text extends from it: 0 right, 90 up, 180 left, 270 down (degrees, on screen). */
   at: SchPoint; angle: number;
   shape?: 'input' | 'output' | 'bidirectional' | 'tri_state' | 'passive';
+  /** Plain text label without the flag outline (EDIF net names and power ports draw their own symbol graphics). */
+  plain?: boolean;
+  anchor?: 'start' | 'middle' | 'end';
+  size?: number;
 }
 
 export interface SchSheetPin { id: string; name: string; at: SchPoint; shape: 'input' | 'output' | 'bidirectional' | 'tri_state' | 'passive' }

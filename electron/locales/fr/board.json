@@ -54,6 +54,7 @@
   "inspector.connections": "{pins} · {components}",
   "inspector.emptyTitle": "Sélectionner un composant",
   "inspector.emptyText": "Cliquer sur la carte ou rechercher par repère, valeur ou réseau.",
+  "inspector.properties": "Propri?t?s",
   "inspector.schematic": "Schéma",
   "inspector.documents": "Documents de travail",
   "inspector.notes": "Annotations",

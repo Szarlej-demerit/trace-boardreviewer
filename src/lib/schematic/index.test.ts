@@ -46,10 +46,11 @@ function build(): { main: string; channel: string } {
 describe('schematic dispatcher', () => {
   const GENERIC_XML = '<?xml version="1.0"?><eagle version="9.6.2"><drawing><board/></drawing></eagle>';
 
-  it('registers the four parsers and publishes an exact capability table', () => {
-    expect(SCHEMATIC_PARSERS.map(entry => entry.id)).toEqual(['altium-sch', 'kicad-sch', 'kicad-legacy-sch', 'eagle-sch']);
-    expect(SCHEMATIC_CAPABILITIES.map(entry => entry.id)).toEqual(['altium-sch', 'kicad-sch', 'kicad-legacy-sch', 'eagle-sch']);
+  it('registers the five parsers and publishes an exact capability table', () => {
+    expect(SCHEMATIC_PARSERS.map(entry => entry.id)).toEqual(['altium-sch', 'kicad-sch', 'kicad-legacy-sch', 'eagle-sch', 'edif']);
+    expect(SCHEMATIC_CAPABILITIES.map(entry => entry.id)).toEqual(['altium-sch', 'kicad-sch', 'kicad-legacy-sch', 'eagle-sch', 'edif']);
     expect(SCHEMATIC_CAPABILITIES.find(entry => entry.id === 'eagle-sch')?.connectivity).toBe('declared-nets');
+    expect(SCHEMATIC_CAPABILITIES.find(entry => entry.id === 'edif')).toMatchObject({ extensions: ['.eds', '.edif'], connectivity: 'declared-nets' });
   });
 
   it('recognizes by content, never by extension, and reports unrecognized input with its name', () => {
@@ -144,6 +145,7 @@ describe('byte-order-marked UTF-16 input', () => {
     expect(legacy.format).toBe('kicad-legacy-sch');
     expect(parseSchematic({ name: 'old.sch', data: utf16(LEGACY) })).toEqual(legacy);
     expect(parseSchematic({ name: 'old.sch', data: utf16(LEGACY, true) })).toEqual(legacy);
+    expect(parseSchematic({ name: 'board.eds', data: utf16('(edif x (edifVersion 2 0 0) (library L (technology (numberDefinition (scale 1 (e 1 -8) (unit DISTANCE)))) (cell C (view V (viewType SCHEMATIC) (contents (page p (pageSize (rectangle (pt 0 0) (pt 1000000 1000000)))))))) (design d (cellRef C (libraryRef L))))') }).format).toBe('edif');
   });
 
   it('leaves a byte-order mark followed by undecodable data unrecognized', () => {

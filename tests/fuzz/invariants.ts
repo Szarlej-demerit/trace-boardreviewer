@@ -99,7 +99,7 @@ export const schematicUnits = (schematic: Schematic): number => schematic.defs.r
 
 export function checkSchematic(schematic: Schematic): string | null {
   if (typeof schematic !== 'object' || schematic === null) return 'the result is not an object';
-  if (!['kicad-sch', 'kicad-legacy-sch', 'eagle-sch', 'altium-sch'].includes(schematic.format)) return `format ${String(schematic.format)}`;
+  if (!['kicad-sch', 'kicad-legacy-sch', 'eagle-sch', 'altium-sch', 'edif'].includes(schematic.format)) return `format ${String(schematic.format)}`;
   if (!Array.isArray(schematic.defs) || !Array.isArray(schematic.instances) || !Array.isArray(schematic.diagnostics)) return 'a list of the schematic is missing';
   if (schematic.defs.length === 0 || schematic.defs.length > SCHEMATIC_LIMITS.maxSheetDefs) return `${schematic.defs.length} sheet definitions`;
   if (schematic.instances.length === 0 || schematic.instances.length > SCHEMATIC_LIMITS.maxInstances) return `${schematic.instances.length} sheet instances`;

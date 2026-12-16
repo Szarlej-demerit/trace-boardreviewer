@@ -54,6 +54,7 @@
   "inspector.connections": "{pins} · {components}",
   "inspector.emptyTitle": "Seleziona un componente",
   "inspector.emptyText": "Fai clic sulla scheda oppure cerca per riferimento, valore o net.",
+  "inspector.properties": "Propriet?",
   "inspector.schematic": "Schema elettrico",
   "inspector.documents": "Documenti",
   "inspector.notes": "Note",

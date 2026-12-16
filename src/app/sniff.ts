@@ -5,7 +5,7 @@ import type { DocumentKind } from '../lib/documents';
 
 export interface SniffedDocument {
   kind: DocumentKind;
-  /** 'pdf' | 'png' | 'jpeg' | 'webp' | 'svg' | 'kicad_sch' | 'eeschema' | 'eagle' | 'eeschema-lib' (the same vocabulary as DocumentPayload.format). */
+  /** 'pdf' | 'png' | 'jpeg' | 'webp' | 'svg' | 'kicad_sch' | 'eeschema' | 'eagle' | 'eeschema-lib' | 'altium-sch' | 'edif' (the same vocabulary as DocumentPayload.format). */
   format: string;
 }
 
@@ -37,6 +37,7 @@ export function sniffDocument(data: Uint8Array): SniffedDocument | null {
   const label = utf16Label(data);
   const head = label ? new TextDecoder(label).decode(data.subarray(0, HEAD_BYTES)) : text(data, HEAD_BYTES);
   const trimmed = head.replace(/^[\s\0]+/, '');
+  if (/^\(\s*edif(?:\s|\(|$)/i.test(trimmed)) return { kind: 'schematic', format: 'edif' };
   if (/^\(kicad_sch[\s(]/.test(trimmed)) return { kind: 'schematic', format: 'kicad_sch' };
   if (/^EESchema Schematic File Version\b/.test(trimmed)) return { kind: 'schematic', format: 'eeschema' };
   if (/^EESchema-(?:LIBRARY|DOCLIB)\b/.test(trimmed)) return { kind: 'schematic', format: 'eeschema-lib' };

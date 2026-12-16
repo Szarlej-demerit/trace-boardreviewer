@@ -13,7 +13,7 @@ export interface DocumentPayload {
   /** Canonical absolute path ('' in the browser fallback, where only the File object exists). */
   path: string;
   kind: DocumentKind;
-  /** Content format found by sniffing: 'pdf' | 'png' | 'jpeg' | 'webp' | 'svg' | 'kicad_sch' | 'eeschema' | 'eagle' | 'eeschema-lib'. */
+  /** Content format found by sniffing: 'pdf' | 'png' | 'jpeg' | 'webp' | 'svg' | 'kicad_sch' | 'eeschema' | 'eagle' | 'eeschema-lib' | 'altium-sch' | 'edif'. */
   format: string;
   data: Uint8Array;
   /** SHA-256 hex of `data` (the robust identity of a document). */

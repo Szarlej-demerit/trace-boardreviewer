@@ -54,6 +54,7 @@
   "inspector.connections": "{pins} · {components}",
   "inspector.emptyTitle": "Виберіть компонент",
   "inspector.emptyText": "Клацніть на платі або знайдіть за позначенням, значенням чи ланцюгом.",
+  "inspector.properties": "???????????",
   "inspector.schematic": "Схема",
   "inspector.documents": "Документи",
   "inspector.notes": "Нотатки",

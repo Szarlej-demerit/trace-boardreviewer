@@ -54,6 +54,7 @@
   "inspector.connections": "{pins} · {components}",
   "inspector.emptyTitle": "Bauteil auswählen",
   "inspector.emptyText": "Auf die Platine klicken oder nach Bezeichner, Wert oder Netz suchen.",
+  "inspector.properties": "Eigenschaften",
   "inspector.schematic": "Schaltplan",
   "inspector.documents": "Dokumente",
   "inspector.notes": "Notizen",

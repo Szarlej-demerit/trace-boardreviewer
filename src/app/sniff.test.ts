@@ -15,7 +15,8 @@ describe('sniffDocument (browser fallback, by bytes)', () => {
     expect(sniffDocument(enc('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'))).toEqual({ kind: 'image', format: 'svg' });
   });
 
-  it('recognizes KiCad, legacy EESchema, its libraries and EAGLE schematics', () => {
+  it('recognizes KiCad, legacy EESchema, its libraries, EAGLE and EDIF schematics', () => {
+    expect(sniffDocument(enc('(edif Board1 (edifVersion 2 0 0))'))).toEqual({ kind: 'schematic', format: 'edif' });
     expect(sniffDocument(enc('(kicad_sch (version 20231120) (generator "x"))'))).toEqual({ kind: 'schematic', format: 'kicad_sch' });
     expect(sniffDocument(enc('﻿  (kicad_sch\n (version 20231120))'.replace('﻿', '')))).toEqual({ kind: 'schematic', format: 'kicad_sch' });
     expect(sniffDocument(enc('EESchema Schematic File Version 4\nEELAYER 30 0'))).toEqual({ kind: 'schematic', format: 'eeschema' });

@@ -246,7 +246,7 @@ export function buildSchematicIndex(designs: readonly (SchematicDesign | Schemat
 
     const memberByPin = new Map<string, SchNetMember>();
     const instanceByPath = new Map(schematic.instances.map(instance => [instance.path, instance] as const));
-    const kicadSource = schematic.format !== 'eagle-sch';
+    const kicadSource = schematic.format !== 'eagle-sch' && schematic.format !== 'edif';
     const symbolByKey = new Map<string, SchSymbol>();
     if (schematic.format === 'kicad-sch') for (const def of schematic.defs) for (const symbol of def.symbols) symbolByKey.set(def.id + SEP + symbol.id, symbol);
     for (const net of connectivity.nets) {

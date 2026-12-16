@@ -148,7 +148,7 @@ export function textCorners(at: SchPoint, angle: number, anchor: TextAnchor, wid
 }
 
 export const LABEL_SIZE = 1.27;
-export const PIN_TEXT_SIZE = 1.0;
+export const PIN_TEXT_SIZE = 1.35;
 
 export interface LabelLayout {
   /** Flag outline of global / hierarchical labels; null for local labels (plain text). */
@@ -158,11 +158,16 @@ export interface LabelLayout {
   bounds: SchBounds;
 }
 
-export function layoutLabel(label: SchLabel, size = LABEL_SIZE): LabelLayout {
+export function layoutLabel(label: SchLabel, size = label.size ?? LABEL_SIZE): LabelLayout {
   const a = (Number.isFinite(label.angle) ? label.angle : 0) * Math.PI / 180;
   const dir = { x: Math.cos(a), y: -Math.sin(a) }, side = { x: Math.sin(a), y: Math.cos(a) };
   const tw = textWidth(label.text, size);
   const frame = (x: number, y: number): SchPoint => ({ x: label.at.x + dir.x * x + side.x * y, y: label.at.y + dir.y * x + side.y * y });
+  if (label.plain) {
+    const o = normalizeTextOrientation(label.angle, label.anchor ?? 'start');
+    const text: TextPlacement = { at: label.at, angle: o.angle, anchor: o.anchor, dy: 0 };
+    return { polygon: null, text, size, bounds: pointsBounds(textCorners(text.at, text.angle, text.anchor, tw, size, 0)) };
+  }
   if (label.kind === 'local') {
     const start = frame(0.3, 0);
     const o = normalizeTextOrientation(label.angle, 'start');
@@ -193,13 +198,14 @@ export function layoutPinText(pin: SchPin): PinTextLayout {
   const horizontal = Math.abs(ux) >= Math.abs(uy);
   const sx = horizontal ? Math.sign(ux) || 1 : 0, sy = horizontal ? 0 : Math.sign(uy) || 1;
   const mid = { x: (pin.at.x + pin.body.x) / 2, y: (pin.at.y + pin.body.y) / 2 };
-  const gap = 0.7;
+  const gap = Math.max(0.85, (pin.numberSize ?? PIN_TEXT_SIZE) * 0.65);
   const number: TextPlacement = horizontal
     ? { at: mid, angle: 0, anchor: 'middle', dy: -gap }
     : { at: mid, angle: 90, anchor: 'middle', dy: -gap };
   let name: TextPlacement | null = null;
   if (pin.name && pin.name !== '~') {
-    const at = { x: pin.body.x + sx * 0.6, y: pin.body.y + sy * 0.6 };
+    const offset = Math.max(0.6, (pin.nameSize ?? PIN_TEXT_SIZE) * 0.35);
+    const at = { x: pin.body.x + sx * offset, y: pin.body.y + sy * offset };
     // Reading direction: 0 deg = +x, 90 deg = -y. The name extends along the pin direction.
     name = horizontal
       ? { at, angle: 0, anchor: sx > 0 ? 'start' : 'end', dy: 0 }
@@ -338,8 +344,9 @@ export function symbolGeometry(sym: SchSymbol): { draw: SchBounds; hit: SchBound
   }
   for (const field of sym.fields) {
     if (field.hidden || !field.at || !field.value) continue;
-    const o = normalizeTextOrientation(field.angle ?? 0, 'start');
-    for (const p of textCorners(field.at, o.angle, o.anchor, textWidth(field.value, LABEL_SIZE), LABEL_SIZE)) grow(draw, p.x, p.y);
+    const size = field.size ?? LABEL_SIZE;
+    const o = normalizeTextOrientation(field.angle ?? 0, field.anchor ?? 'start');
+    for (const p of textCorners(field.at, o.angle, o.anchor, textWidth(field.value, size), size)) grow(draw, p.x, p.y);
   }
   let hit = isValid(body) ? body : isValid(pins) ? pins : { ...sym.bounds };
   if (!isValid(hit)) hit = { minX: sym.at.x, minY: sym.at.y, maxX: sym.at.x, maxY: sym.at.y };
@@ -873,9 +880,9 @@ function drawSymbolText(pen: TextPen, scene: SheetScene, index: number) {
       if (f.hidden || !f.at) continue;
       const value = f.name === 'Reference' ? scene.refs[index] : f.value;
       if (!value) continue;
-      const o = normalizeTextOrientation(f.angle ?? 0, 'start');
-      const color = f.name === 'Reference' ? pal.text : f.name === 'Value' ? pal.muted : pal.subtle;
-      pen.draw(value, { at: f.at, angle: o.angle, anchor: o.anchor, dy: 0 }, LABEL_SIZE, color, { bold: f.name === 'Reference' });
+      const o = normalizeTextOrientation(f.angle ?? 0, f.anchor ?? 'start');
+      const color = f.name === 'Reference' ? pal.text : f.name === 'Value' || f.name === 'Cell' ? pal.muted : pal.subtle;
+      pen.draw(value, { at: f.at, angle: o.angle, anchor: o.anchor, dy: 0 }, f.size ?? LABEL_SIZE, color, { bold: f.name === 'Reference' });
     }
     for (const g of sym.graphics) {
       if (g.kind !== 'text' || g.hidden || !g.text) continue;
@@ -887,8 +894,8 @@ function drawSymbolText(pen: TextPen, scene: SheetScene, index: number) {
     for (const pin of sym.pins) {
       if (pin.hidden) continue;
       const layout = layoutPinText(pin);
-      pen.draw(pin.number, layout.number, PIN_TEXT_SIZE, pal.pinText);
-      if (layout.name) pen.draw(pin.name, layout.name, PIN_TEXT_SIZE, pal.muted);
+      if (pin.showNumber !== false) pen.draw(pin.number, layout.number, pin.numberSize ?? PIN_TEXT_SIZE, pal.pinText);
+      if (layout.name && pin.showName !== false) pen.draw(pin.name, layout.name, pin.nameSize ?? PIN_TEXT_SIZE, pal.muted);
     }
   }
 }

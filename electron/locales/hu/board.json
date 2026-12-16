@@ -54,6 +54,7 @@
   "inspector.connections": "{pins} · {components}",
   "inspector.emptyTitle": "Válassz egy alkatrészt",
   "inspector.emptyText": "Kattints a nyákra, vagy keress jelölés, érték és hálózat alapján.",
+  "inspector.properties": "Tulajdons?gok",
   "inspector.schematic": "Kapcsolási rajz",
   "inspector.documents": "Dokumentumok",
   "inspector.notes": "Jegyzetek",

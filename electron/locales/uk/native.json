@@ -106,6 +106,7 @@
   "native.content.eeschema": "стара схема KiCad",
   "native.content.altiumSch": "схема Altium",
   "native.content.eagle": "EAGLE XML",
+  "native.content.edif": "EDIF schematic",
   "native.content.eeschemaLib": "стара бібліотека символів KiCad",
   "native.error.skippedSizeLimit": "досягнуто ліміту розміру вибору",
   "native.error.selectionTooMany": "Одночасно можна вибрати не більше {max} документів.",

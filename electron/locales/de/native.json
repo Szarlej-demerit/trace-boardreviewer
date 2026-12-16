@@ -106,6 +106,7 @@
   "native.content.eeschema": "KiCad-Altschaltplan",
   "native.content.altiumSch": "Altium-Schaltplan",
   "native.content.eagle": "EAGLE XML",
+  "native.content.edif": "EDIF schematic",
   "native.content.eeschemaLib": "KiCad-Altsymbolbibliothek",
   "native.error.skippedSizeLimit": "Größenlimit der Auswahl erreicht",
   "native.error.selectionTooMany": "Wählen Sie höchstens {max} Dokumente gleichzeitig aus.",

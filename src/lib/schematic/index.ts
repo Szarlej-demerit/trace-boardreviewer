@@ -2,6 +2,7 @@ import { utf8Input } from '../encoding';
 import { computeConnectivity } from './connectivity';
 import { parseAltiumSch } from './altium-sch';
 import { parseEagleSch } from './eagle-sch';
+import { parseEdifSch } from './edif-sch';
 import { parseKicadLegacySch } from './kicad-legacy';
 import { parseKicadSch } from './kicad-sch';
 import { SchematicError } from './model';
@@ -46,6 +47,11 @@ export const SCHEMATIC_CAPABILITIES: readonly SchematicCapability[] = [
     hierarchy: 'Each <sheet> is a sibling sheet; EAGLE modules (hierarchical designs) are not supported and produce a warning',
     requires: [],
     limits: ['Pin numbers are the BOARD pad names from the device connects; supply and package-less symbols are never cross-probed', 'Implicit power connections of unplaced gates are not modelled', 'Bus members are not expanded; connectivity comes only from declared nets'] },
+  { id: 'edif', name: 'EDIF schematic', extensions: ['.eds', '.edif'], variants: ['EDIF 2.0.0 schematic view (Xpedition / PADS Professional .eds exports, embedded cell libraries)'], status: 'supported',
+    connectivity: 'declared-nets', units: 'EDIF DISTANCE numberDefinition scale converted to mm, Y flipped to Y down',
+    hierarchy: 'Flat: every page of the design cell view is a sibling sheet (page names from the file); EDIF hierarchy and sub-instances with their own pages are not expanded',
+    requires: ['the cell libraries embedded in the same EDIF file'],
+    limits: ['Network connectivity comes only from the declared nets and joined port references, never from wire geometry', 'Sheet frames and other graphic-view instances are not drawn; page comment notes, power-port symbols (GND bar, VCC arrow), visible reference, cell and property texts and net-name labels follow the file displays', 'Junction dots mark points where three or more wire branches of the same net meet; a crossing of wires from different nets stays a plain crossing', 'Only the first SCHEMATIC view is read; all of its pages are imported as flat sibling sheets', 'Named nets repeated on several pages are the same declared net (off-page connectors and global ports connect by net name); automatic $N nets stay page-local', 'Back-annotation (viewMap) supplies annotated references, values and pin numbers'] },
 ];
 
 export interface SchematicParserEntry { id: SchematicFormat; parse: SchematicParser }
@@ -55,6 +61,7 @@ export const SCHEMATIC_PARSERS: SchematicParserEntry[] = [
   { id: 'kicad-sch', parse: parseKicadSch },
   { id: 'kicad-legacy-sch', parse: parseKicadLegacySch },
   { id: 'eagle-sch', parse: parseEagleSch },
+  { id: 'edif', parse: parseEdifSch },
 ];
 
 function checkInput(input: SchematicInput): void {
@@ -89,7 +96,7 @@ export function parseSchematic(raw: SchematicInput): Schematic {
     if (schematic) return schematic;
   }
   const base = input.name.split(/[\\/]/).pop() ?? input.name;
-  throw new SchematicError(`The content of "${base}" matched none of the supported schematic formats (KiCad .kicad_sch, KiCad legacy .sch, EAGLE .sch, Altium .SchDoc).`, 'UNRECOGNIZED');
+  throw new SchematicError(`The content of "${base}" matched none of the supported schematic formats (KiCad .kicad_sch, KiCad legacy .sch, EAGLE .sch, Altium .SchDoc, EDIF .eds/.edif).`, 'UNRECOGNIZED');
 }
 
 /** Parses and computes connectivity: what the schematic worker returns for one document. */

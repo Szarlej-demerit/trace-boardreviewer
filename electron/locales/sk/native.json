@@ -106,6 +106,7 @@
   "native.content.eeschema": "starý schéma KiCad",
   "native.content.altiumSch": "schéma Altium",
   "native.content.eagle": "EAGLE XML",
+  "native.content.edif": "EDIF schematic",
   "native.content.eeschemaLib": "stará knižnica symbolov KiCad",
   "native.error.skippedSizeLimit": "dosiahnutý limit veľkosti výberu",
   "native.error.selectionTooMany": "Naraz vyberte najviac {max} dokumentov.",

@@ -106,6 +106,7 @@
   "native.content.eeschema": "KiCad régi kapcsolási rajz",
   "native.content.altiumSch": "Altium kapcsolási rajz",
   "native.content.eagle": "EAGLE XML",
+  "native.content.edif": "EDIF schematic",
   "native.content.eeschemaLib": "KiCad régi szimbólumkönyvtár",
   "native.error.skippedSizeLimit": "elérte a kijelölés méretkorlátját",
   "native.error.selectionTooMany": "Egyszerre legfeljebb {max} dokumentumot válasszon ki.",

@@ -54,6 +54,7 @@
   "inspector.connections": "{pins} · {components}",
   "inspector.emptyTitle": "Vyber súčiastku",
   "inspector.emptyText": "Klikni na dosku alebo hľadaj podľa označenia, hodnoty či siete.",
+  "inspector.properties": "Vlastnosti",
   "inspector.schematic": "Schéma",
   "inspector.documents": "Dokumenty",
   "inspector.notes": "Poznámky",

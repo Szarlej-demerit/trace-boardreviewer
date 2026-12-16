@@ -156,7 +156,7 @@ export const DOCUMENTS: readonly DocumentEntry[] = [
     id: 'schematic',
     words: ['schematic', 'schematics', 'schematic diagram', 'circuit diagram', 'electrical diagram', 'schaltplan', 'schema', 'schemat', 'схема', 'kapcsolasi rajz', 'schematy', 'sch'],
     weak: ['rajz', 'diagram'],
-    extensions: ['sch', 'schdoc', 'kicad_sch', 'dsn'],
+    extensions: ['sch', 'schdoc', 'kicad_sch', 'dsn', 'eds', 'edif'],
   },
   { id: 'board-pdf', words: ['assembly drawing', 'pcb layout', 'placement drawing', 'component placement'], weak: ['assembly', 'layout'] },
   {

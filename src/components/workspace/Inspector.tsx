@@ -5,7 +5,7 @@ import type { PdfLinkHit, SchematicTarget } from '../../lib/crossprobe';
 import type { BoardPin } from '../../lib/types';
 import { indexOfState } from './model';
 import type { NoteSubject } from '../../lib/note-keys';
-import { BookmarksSection, DocumentsSection, NotesSection, SchematicNetSection, SchematicSection } from './InspectorSections';
+import { BookmarksSection, DocumentsSection, NotesSection, SchematicNetSection, SchematicPropertiesSection, SchematicSection } from './InspectorSections';
 import { naturalOrder, PartIcon, kindKey, sideKey, Tool, VirtualList } from './ui';
 import { useUi } from './ui-context';
 import { noteOf } from './model';
@@ -48,6 +48,21 @@ export function Inspector({ api, floating, activeDocumentId, onLocate, onEditNot
     for (const p of netPins) tally.set(p.componentId, (tally.get(p.componentId) || 0) + 1);
     return [...tally].map(([id, count]) => ({ component: index.componentById.get(id)!, pins: count })).filter(x => x.component).sort((a, b) => naturalOrder(a.component.ref, b.component.ref));
   }, [index, netPins]);
+  const schematicProperties = useMemo(() => {
+    const view = state.probe.schematic;
+    const key = view?.selection.symbolKey;
+    if (!view || !key) return [];
+    const design = state.documents.find(doc => doc.record.id === view.documentId && doc.status === 'ready' && doc.design)?.design;
+    if (!design) return [];
+    const separator = key.indexOf('\u0000');
+    const instancePath = separator >= 0 ? key.slice(0, separator) : view.instancePath;
+    const symbolId = separator >= 0 ? key.slice(separator + 1) : '';
+    const instance = design.schematic.instances.find(item => item.path === instancePath)
+      ?? design.schematic.instances.find(item => item.path === view.instancePath)
+      ?? design.schematic.instances[0];
+    const def = instance ? design.schematic.defs.find(item => item.id === instance.defId) : undefined;
+    return def?.symbols.find(symbol => symbol.id === symbolId)?.properties ?? [];
+  }, [state.probe.schematic, state.documents]);
   const noteTarget: NoteSubject | null = selected ? { componentId: selected.id, ...(selectedPin ? { pinId: selectedPin.id } : {}) } : null;
   const hasNote = selected ? !!noteOf(board, state.notes, selected.id, selectedPin?.id) : false;
 
@@ -72,6 +87,7 @@ export function Inspector({ api, floating, activeDocumentId, onLocate, onEditNot
       {pins.length ? <VirtualList items={pins} itemHeight={34} scrollToIndex={pins.findIndex(p => p.id === selectedPin?.id)} resetKey={selected.id} className="pin-list" style={{ height: Math.min(pins.length * 34, 6 * 34), minHeight: 0, maxHeight: 'none' }} label={t('inspector.pinsNets')} itemKey={p => p.id}
         render={(p: BoardPin) => <button type="button" className={'pin-row' + (p.id === selectedPin?.id ? ' selected' : '') + (p.net && p.net === selectedNet ? ' linked' : '')} data-testid="pin-row" onClick={() => actionsRef.current.selectPin(p.id, { origin: 'inspector' })} aria-pressed={p.id === selectedPin?.id} title={t('inspector.pinTitle', { number: p.number, name: p.name || '—', net: p.net || t('canvas.noNet') })}><span>{p.number}</span><span>{p.name || '—'}</span><span>{p.net || '—'}</span></button>} /> : <p className="empty-caption">{t('inspector.noPinData')}</p>}
       {netSection}
+      <SchematicPropertiesSection properties={schematicProperties} />
       <SchematicSection api={api} componentId={selected.id} pinNumber={selectedPin?.number ?? null} pinId={selectedPin?.id ?? null} onShow={onShowSchematic} onLink={onLink} />
       <DocumentsSection api={api} refName={state.probe.documentRef ?? (selectedPin?.net || selected.ref)} linkKind={state.probe.documentKind ?? (selectedPin?.net ? 'net' : 'ref')} onOpen={onOpenHit} />
       <NotesSection api={api} componentRef={selected.ref} componentId={selected.id} pinId={selectedPin?.id ?? null} pinNumber={selectedPin?.number ?? null} onEdit={onEditNote} />

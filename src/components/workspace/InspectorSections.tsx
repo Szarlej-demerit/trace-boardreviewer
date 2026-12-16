@@ -3,6 +3,7 @@ import { useMemo, type ReactNode } from 'react';
 import type { DocumentRuntime, WorkspaceApi } from '../../app/api';
 import type { BoardNetTarget, BoardTarget, Mapping, MappingReason, PdfLinkHit, PdfRefLink, PinLinkRow, PinStatus, RefLinkRow, SchematicNetTarget, SchematicTarget } from '../../lib/crossprobe';
 import type { BoardNote } from '../../lib/types';
+import type { SchProperty } from '../../lib/schematic/model';
 import type { MessageKey, Translator } from '../../lib/i18n';
 import { noteKeyIndex } from '../../lib/note-keys';
 import { OCR_LINK_MIN_CONFIDENCE } from '../../lib/ocr/contract';
@@ -52,6 +53,17 @@ export interface SchematicSectionProps {
   /** Opens the link and alias panel (a missing or case-differing counterpart can only be resolved by an explicit alias). */
   onLink?(): void;
 }
+/** EDIF (and other source) properties of the selected schematic symbol, shown above the Schematic section. */
+export function SchematicPropertiesSection({ properties }: { properties: readonly SchProperty[] }) {
+  const { t } = useUi();
+  if (!properties.length) return null;
+  return <Section title={t('inspector.properties')} testId="inspector-properties" icon={<FileText size={12} />}>
+    <dl className="wsp-facts">{properties.map((property, index) => <div key={`${property.name}:${index}`} data-testid="property-row">
+      <dt>{property.name}</dt><dd title={property.value}>{property.value}</dd>
+    </div>)}</dl>
+  </Section>;
+}
+
 /** Board → schematic resolution of the selection: one target, an explicit candidate list, or an honest "missing"; never a guess. */
 export function SchematicSection({ api, componentId, pinNumber, pinId, onShow, onLink }: SchematicSectionProps) {
   const { state, actions } = api;
