@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { boardToScreen, orientPoint, screenToBoard, viewportBounds } from '../lib/geometry';
 import type { Point2, ViewTransform } from '../lib/geometry';
-import { applyMatrix, bitmapSize, boardMatrix, boardToCanvas, canvasToBoard, coversCanvas, fullPane, MAIN_PANE, paneAt, paneToScreen, paneViewport, screenMatrix } from './board-view';
+import { applyMatrix, bitmapSize, boardMatrix, boardToCanvas, canvasToBoard, coversCanvas, fullPane, MAIN_PANE, paneAt, paneToScreen, paneViewport, rasterPlacement, screenMatrix } from './board-view';
 import type { BoardPane } from './board-view';
 
 const views: ViewTransform[] = [];
@@ -60,6 +60,38 @@ describe('board view: the transforms of a pane', () => {
       }
       expect(paneViewport(pane, 30)).toEqual(viewportBounds(view, 800, 600, 30));
       expect(paneViewport(pane)).toEqual(viewportBounds(view, 800, 600, 0));
+    }
+  });
+});
+
+describe('board view: cached raster placement', () => {
+  it('maps every board point of the old cached raster to its current device pixel through pan and zoom', () => {
+    const width = 1440, height = 960;
+    for (const rotation of [0, 90, 180, 270]) for (const mirrored of [false, true]) {
+      const from: ViewTransform = { center: { x: 10, y: -5 }, scale: 4, rotation, mirrored };
+      for (const to of [
+        { ...from, center: { x: 25, y: 12 } },
+        { ...from, scale: 7.5, center: { x: -30, y: 40 } },
+        { ...from, scale: 1.25, center: from.center },
+      ] as ViewTransform[]) {
+        for (const dpr of [1, 2.5]) {
+          const placement = rasterPlacement(from, to, width, height, dpr)!;
+          expect(placement).not.toBeNull();
+          for (const point of points) {
+            const oldScreen = boardToScreen(point, from, width, height);
+            const newScreen = boardToScreen(point, to, width, height);
+            close({ x: placement.scale * oldScreen.x * dpr + placement.offsetX, y: placement.scale * oldScreen.y * dpr + placement.offsetY }, { x: newScreen.x * dpr, y: newScreen.y * dpr }, 1e-9);
+          }
+        }
+      }
+      const overview = rasterPlacement(from, { ...from, scale: 9, center: { x: 40, y: 25 } }, width, height, 2, 0.5)!;
+      for (const point of points) {
+        const oldScreen = boardToScreen(point, from, width, height);
+        const newScreen = boardToScreen(point, { ...from, scale: 9, center: { x: 40, y: 25 } }, width, height);
+        close({ x: overview.scale * oldScreen.x * 0.5 + overview.offsetX, y: overview.scale * oldScreen.y * 0.5 + overview.offsetY }, { x: newScreen.x * 2, y: newScreen.y * 2 }, 1e-9);
+      }
+      expect(rasterPlacement(from, { ...from, rotation: (rotation + 90) % 360 }, width, height, 1)).toBeNull();
+      expect(rasterPlacement(from, { ...from, mirrored: !mirrored }, width, height, 1)).toBeNull();
     }
   });
 });

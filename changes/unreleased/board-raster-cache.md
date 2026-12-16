@@ -1,0 +1,1 @@
+- Panning, wheel zooming and zoom animations of the board draw a cached base raster transformed to the current view instead of re-rendering every layer on each frame; a low-resolution whole-board raster sits behind it so areas outside the sharp snapshot still show the board, and the full board is rendered sharply again as soon as the gesture ends.

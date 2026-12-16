@@ -60,6 +60,23 @@ export function bitmapSize(width: number, height: number, dpr: number): { width:
   return { width: Math.floor(width * dpr), height: Math.floor(height * dpr) };
 }
 
+/**
+ * Device-pixel placement of a full-canvas base raster cached at `from` when the camera is now `to`:
+ * new = scale * old + offset per axis. Null when rotation or mirroring changed and the cached image cannot be reused.
+ */
+export function rasterPlacement(from: ViewTransform, to: ViewTransform, width: number, height: number, dpr: number, sourceDpr = dpr): { scale: number; offsetX: number; offsetY: number } | null {
+  if (from.rotation !== to.rotation || from.mirrored !== to.mirrored) return null;
+  const zoom = to.scale / from.scale;
+  if (!(zoom > 0) || !Number.isFinite(zoom) || !(sourceDpr > 0) || !Number.isFinite(sourceDpr)) return null;
+  const scale = zoom * (dpr / sourceDpr);
+  const delta = orientPoint({ x: to.center.x - from.center.x, y: to.center.y - from.center.y }, to.rotation, to.mirrored);
+  return {
+    scale,
+    offsetX: dpr * (width / 2 * (1 - zoom) - delta.x * to.scale),
+    offsetY: dpr * (height / 2 * (1 - zoom) - delta.y * to.scale),
+  };
+}
+
 export function applyMatrix(matrix: Matrix2D, point: Point2): Point2 {
   const [a, b, c, d, e, f] = matrix;
   return { x: a * point.x + c * point.y + e, y: b * point.x + d * point.y + f };

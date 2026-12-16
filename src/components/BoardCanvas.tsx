@@ -16,7 +16,7 @@ import { Canvas2DBoardRenderer } from './board-render-2d';
 import type { Layer2D } from './board-render-2d';
 import type { BoardRenderState, RenderStats } from './board-renderer';
 import { buildBoardScene } from './board-scene';
-import { bitmapSize, canvasToBoard, fullPane, paneAt } from './board-view';
+import { bitmapSize, canvasToBoard, fullPane, paneAt, rasterPlacement } from './board-view';
 import type { BoardPane } from './board-view';
 
 export interface BoardCanvasProps {
@@ -70,6 +70,35 @@ const CONTEXT_CHECK_MS = 1000;
 const NO_LAYERS: readonly Layer2D[] = [];
 
 interface HoverTarget { component: BoardComponent; pin?: BoardPin; screen: Point2 }
+interface RasterKey {
+  width: number; height: number;
+  board: Board; side: ViewSide; theme: string;
+  showLabels: boolean; showConnections: boolean;
+  layerVisibility?: BoardLayerVisibility;
+  highlightedKind?: string; highlightedId?: string;
+  selectedNet: string | null; selectedComponentId: string | null; selectedPinId: string | null;
+  layers: readonly Layer2D[] | undefined;
+}
+interface BaseRasterCache { canvas: HTMLCanvasElement; view: ViewTransform; dpr: number; key: RasterKey }
+interface OverviewRaster {
+  canvas: HTMLCanvasElement; overlay: HTMLCanvasElement; renderer: Canvas2DBoardRenderer;
+  view: ViewTransform; dpr: number; key: RasterKey;
+}
+const rasterKeyOf = (current: BoardCanvasProps, dims: CanvasDimensions): RasterKey => ({
+  width: dims.width, height: dims.height, board: current.board, side: current.side, theme: current.theme,
+  showLabels: current.showLabels, showConnections: current.showConnections, layerVisibility: current.layerVisibility,
+  highlightedKind: current.highlightedLayer?.kind, highlightedId: current.highlightedLayer?.id,
+  selectedNet: current.selectedNet, selectedComponentId: current.selectedComponentId, selectedPinId: current.selectedPinId,
+  layers: current.layers,
+});
+const sameRasterKey = (a: RasterKey, b: RasterKey): boolean =>
+  a.width === b.width && a.height === b.height && a.board === b.board && a.side === b.side && a.theme === b.theme
+  && a.showLabels === b.showLabels && a.showConnections === b.showConnections && a.layerVisibility === b.layerVisibility
+  && a.highlightedKind === b.highlightedKind && a.highlightedId === b.highlightedId
+  && a.selectedNet === b.selectedNet && a.selectedComponentId === b.selectedComponentId && a.selectedPinId === b.selectedPinId
+  && a.layers === b.layers;
+const OVERVIEW_RASTER_DPR = 0.5;
+type RasterJob = { cancel(): void };
 interface DragState { id: number; start: Point2; last: Point2; moved: boolean }
 interface CanvasDimensions { width: number; height: number; dpr: number }
 
@@ -98,6 +127,9 @@ function BoardCanvas(props: BoardCanvasProps) {
   const measurementRef = useRef<Point2[]>([]);
   const dragRef = useRef<DragState | null>(null);
   const lastStatusRef = useRef(0);
+  const rasterRef = useRef<BaseRasterCache | null>(null);
+  const overviewRef = useRef<OverviewRaster | null>(null);
+  const overviewJobRef = useRef<RasterJob | null>(null);
   const lastHoverKeyRef = useRef('');
   const touchedRef = useRef(false);
   const restoredBoardRef = useRef<Board | null>(null);
@@ -208,7 +240,8 @@ function BoardCanvas(props: BoardCanvasProps) {
       };
       requestDraw();
       reportStatus(progress === 1);
-      animationRef.current = progress < 1 ? requestAnimationFrame(animateFrame) : null;
+      if (progress === 1) { animationRef.current = null; requestDraw(); }
+      else animationRef.current = requestAnimationFrame(animateFrame);
     };
     animationRef.current = requestAnimationFrame(animateFrame);
   }, [clearHover, reportStatus, requestDraw, stopAnimation, touchCamera]);
@@ -249,8 +282,106 @@ function BoardCanvas(props: BoardCanvasProps) {
     const list = panes();
     if (baseDirtyRef.current) {
       baseDirtyRef.current = false;
-      const stats = renderer.render('base', list, state);
-      if (stats) current.onRender?.(stats);
+      const dims = dimensionsRef.current;
+      const pane = list.length === 1 ? list[0] : undefined;
+      const key = rasterKeyOf(current, dims);
+      const cache = rasterRef.current;
+      const overview = overviewRef.current;
+      const animating = animationRef.current !== null;
+      const interacting = wheelInteractingRef.current || (dragRef.current !== null && dragRef.current.moved) || animating;
+      const highReady = cache !== null && pane !== undefined && cache.dpr === dims.dpr && sameRasterKey(cache.key, key);
+      const overviewReady = overview !== null && pane !== undefined && sameRasterKey(overview.key, key)
+        && overview.view.rotation === pane.view.rotation && overview.view.mirrored === pane.view.mirrored;
+      const placement = interacting && highReady && pane ? rasterPlacement(cache!.view, pane.view, pane.rect.width, pane.rect.height, dims.dpr) : null;
+      const overviewPlacement = interacting && overviewReady && pane ? rasterPlacement(overview!.view, pane.view, pane.rect.width, pane.rect.height, dims.dpr, overview!.dpr) : null;
+      let previewed = false;
+      if (placement || overviewPlacement) {
+        const ctx = canvas.getContext('2d', { alpha: false });
+        if (ctx) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = BOARD_PALETTES[current.theme].background;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.imageSmoothingEnabled = true;
+          if (overviewPlacement && overview) {
+            ctx.setTransform(overviewPlacement.scale, 0, 0, overviewPlacement.scale, overviewPlacement.offsetX, overviewPlacement.offsetY);
+            ctx.drawImage(overview.canvas, 0, 0);
+          }
+          if (placement && cache) {
+            ctx.setTransform(placement.scale, 0, 0, placement.scale, placement.offsetX, placement.offsetY);
+            ctx.drawImage(cache.canvas, 0, 0);
+          }
+          ctx.restore();
+          previewed = true;
+        }
+      }
+      if (!previewed) {
+        const stats = renderer.render('base', list, state);
+        if (stats) current.onRender?.(stats);
+        const bitmap = bitmapSize(dims.width, dims.height, dims.dpr);
+        if (pane && bitmap.width > 0 && bitmap.height > 0 && canvas.width === bitmap.width && canvas.height === bitmap.height) {
+          let nextCache = rasterRef.current;
+          if (!nextCache) {
+            nextCache = { canvas: document.createElement('canvas'), view: { ...pane.view, center: { ...pane.view.center } }, dpr: dims.dpr, key };
+            rasterRef.current = nextCache;
+          }
+          const cacheCanvas = nextCache.canvas;
+          if (cacheCanvas.width !== bitmap.width) cacheCanvas.width = bitmap.width;
+          if (cacheCanvas.height !== bitmap.height) cacheCanvas.height = bitmap.height;
+          const cacheCtx = cacheCanvas.getContext('2d');
+          if (cacheCtx) {
+            cacheCtx.setTransform(1, 0, 0, 1, 0, 0);
+            cacheCtx.globalAlpha = 1;
+            cacheCtx.drawImage(canvas, 0, 0);
+            nextCache.view = { ...pane.view, center: { ...pane.view.center } };
+            nextCache.dpr = dims.dpr;
+            nextCache.key = key;
+          }
+        }
+        // Build a low-resolution whole-board raster in the background, so a later pan or zoom can show the board
+        // beyond the sharp snapshot instead of bare background.
+        if (overviewJobRef.current) { overviewJobRef.current.cancel(); overviewJobRef.current = null; }
+        if (pane && bitmap.width > 0 && bitmap.height > 0 && !overviewReady) {
+          const buildOverview = (): void => {
+            overviewJobRef.current = null;
+            if (dragRef.current !== null || wheelInteractingRef.current || animationRef.current !== null) return;
+            const latest = propsRef.current;
+            const latestDims = dimensionsRef.current;
+            if (!sameRasterKey(rasterKeyOf(latest, latestDims), key)) return;
+            const lowBitmap = bitmapSize(dims.width, dims.height, OVERVIEW_RASTER_DPR);
+            if (!(lowBitmap.width > 0) || !(lowBitmap.height > 0)) return;
+            let nextOverview = overviewRef.current;
+            if (!nextOverview) {
+              const lowCanvas = document.createElement('canvas');
+              const lowOverlay = document.createElement('canvas');
+              nextOverview = { canvas: lowCanvas, overlay: lowOverlay, renderer: new Canvas2DBoardRenderer(lowCanvas, lowOverlay), view: { ...pane.view, center: { ...pane.view.center } }, dpr: OVERVIEW_RASTER_DPR, key };
+              overviewRef.current = nextOverview;
+            }
+            if (nextOverview.canvas.width !== lowBitmap.width) nextOverview.canvas.width = lowBitmap.width;
+            if (nextOverview.canvas.height !== lowBitmap.height) nextOverview.canvas.height = lowBitmap.height;
+            nextOverview.renderer.setScene(scene);
+            nextOverview.renderer.setSize({ width: dims.width, height: dims.height, dpr: OVERVIEW_RASTER_DPR });
+            nextOverview.renderer.setLayers(latest.layers ?? NO_LAYERS);
+            const overviewView = fitView(latest.board.bounds, dims.width, dims.height, pane.view.rotation, pane.view.mirrored, 60);
+            const lowStats = nextOverview.renderer.render('base', [fullPane(overviewView, latest.side, dims.width, dims.height)], {
+              ...state, interacting: true, hoverComponentId: null, dragging: false, measureMode: false, measurement: [], cursor: null, selectionPulse: 1,
+            });
+            if (lowStats) {
+              nextOverview.view = { ...overviewView, center: { ...overviewView.center } };
+              nextOverview.dpr = OVERVIEW_RASTER_DPR;
+              nextOverview.key = key;
+            }
+          };
+          if (typeof window.requestIdleCallback === 'function') {
+            const id = window.requestIdleCallback(() => buildOverview(), { timeout: 900 });
+            overviewJobRef.current = { cancel: () => window.cancelIdleCallback(id) };
+          } else {
+            const id = window.setTimeout(buildOverview, 140);
+            overviewJobRef.current = { cancel: () => window.clearTimeout(id) };
+          }
+        }
+      }
     }
     // Hover, measurement and the selection pulse never repaint the board or net.
     const stats = renderer.render('overlay', list, state);
@@ -464,6 +595,8 @@ function BoardCanvas(props: BoardCanvasProps) {
 
   useEffect(() => () => {
     stopAnimation();
+    if (overviewJobRef.current) { overviewJobRef.current.cancel(); overviewJobRef.current = null; }
+    overviewRef.current?.renderer.dispose(); overviewRef.current = null;
     // Release the redraw gate after cancellation, including StrictMode effect replay.
     if (frameRef.current !== null) { cancelAnimationFrame(frameRef.current); frameRef.current = null; }
     rendererRef.current?.dispose(); rendererRef.current = null;
