@@ -50,7 +50,7 @@ describe('schematic dispatcher', () => {
     expect(SCHEMATIC_PARSERS.map(entry => entry.id)).toEqual(['altium-sch', 'kicad-sch', 'kicad-legacy-sch', 'eagle-sch', 'edif']);
     expect(SCHEMATIC_CAPABILITIES.map(entry => entry.id)).toEqual(['altium-sch', 'kicad-sch', 'kicad-legacy-sch', 'eagle-sch', 'edif']);
     expect(SCHEMATIC_CAPABILITIES.find(entry => entry.id === 'eagle-sch')?.connectivity).toBe('declared-nets');
-    expect(SCHEMATIC_CAPABILITIES.find(entry => entry.id === 'edif')).toMatchObject({ extensions: ['.eds', '.edif'], connectivity: 'declared-nets' });
+    expect(SCHEMATIC_CAPABILITIES.find(entry => entry.id === 'edif')).toMatchObject({ extensions: ['.eds', '.edif', '.edf'], connectivity: 'declared-nets' });
   });
 
   it('recognizes by content, never by extension, and reports unrecognized input with its name', () => {

@@ -44,14 +44,14 @@ const identity = (key) => key;
 const KINDS = Object.freeze({
   pdf: Object.freeze({ extensions: Object.freeze(['.pdf']) }),
   image: Object.freeze({ extensions: Object.freeze(['.png', '.jpg', '.jpeg', '.webp', '.svg']) }),
-  schematic: Object.freeze({ extensions: Object.freeze(['.kicad_sch', '.sch', '.lib', '.schdoc', '.eds', '.edif']) }),
+  schematic: Object.freeze({ extensions: Object.freeze(['.kicad_sch', '.sch', '.lib', '.schdoc', '.eds', '.edif', '.edf']) }),
 });
 const KIND_NAMES = Object.freeze(Object.keys(KINDS));
 // Content formats each extension may carry; the first entry's kind is the extension's kind.
 const EXTENSION_CONTENT = Object.freeze({
   '.pdf': ['pdf'], '.png': ['png'], '.jpg': ['jpeg'], '.jpeg': ['jpeg'], '.webp': ['webp'], '.svg': ['svg'],
   '.kicad_sch': ['kicad_sch'], '.sch': ['eeschema', 'eagle', 'kicad_sch'], '.lib': ['eeschema-lib'], '.schdoc': ['altium-sch'],
-  '.eds': ['edif'], '.edif': ['edif'],
+  '.eds': ['edif'], '.edif': ['edif'], '.edf': ['edif'],
 });
 const CONTENT = Object.freeze({
   pdf: { kind: 'pdf' }, png: { kind: 'image' }, jpeg: { kind: 'image' },

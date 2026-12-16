@@ -47,7 +47,7 @@ export const SCHEMATIC_CAPABILITIES: readonly SchematicCapability[] = [
     hierarchy: 'Each <sheet> is a sibling sheet; EAGLE modules (hierarchical designs) are not supported and produce a warning',
     requires: [],
     limits: ['Pin numbers are the BOARD pad names from the device connects; supply and package-less symbols are never cross-probed', 'Implicit power connections of unplaced gates are not modelled', 'Bus members are not expanded; connectivity comes only from declared nets'] },
-  { id: 'edif', name: 'EDIF schematic', extensions: ['.eds', '.edif'], variants: ['EDIF 2.0.0 schematic view (Xpedition / PADS Professional .eds exports, embedded cell libraries)'], status: 'supported',
+  { id: 'edif', name: 'EDIF schematic', extensions: ['.eds', '.edif', '.edf'], variants: ['EDIF 2.0.0 schematic view (Xpedition / PADS Professional .eds exports, embedded cell libraries)'], status: 'supported',
     connectivity: 'declared-nets', units: 'EDIF DISTANCE numberDefinition scale converted to mm, Y flipped to Y down',
     hierarchy: 'Flat: every page of the design cell view is a sibling sheet (page names from the file); EDIF hierarchy and sub-instances with their own pages are not expanded',
     requires: ['the cell libraries embedded in the same EDIF file'],
@@ -96,7 +96,7 @@ export function parseSchematic(raw: SchematicInput): Schematic {
     if (schematic) return schematic;
   }
   const base = input.name.split(/[\\/]/).pop() ?? input.name;
-  throw new SchematicError(`The content of "${base}" matched none of the supported schematic formats (KiCad .kicad_sch, KiCad legacy .sch, EAGLE .sch, Altium .SchDoc, EDIF .eds/.edif).`, 'UNRECOGNIZED');
+  throw new SchematicError(`The content of "${base}" matched none of the supported schematic formats (KiCad .kicad_sch, KiCad legacy .sch, EAGLE .sch, Altium .SchDoc, EDIF .eds/.edif/.edf).`, 'UNRECOGNIZED');
 }
 
 /** Parses and computes connectivity: what the schematic worker returns for one document. */
