@@ -36,7 +36,7 @@ import { errorText, FormatFailureError, isAbortError, isClosingError, nativeCode
 import { validateKeyText } from './keys';
 import type { KeyKind } from './keys';
 import {
-  buildOverlay, documentRefOf, EMPTY_PROBE, EMPTY_SELECTION, mapBoardToSchematic, mapSchematicNet, mapSchematicToBoard, mappingOfLink, MAX_PDF_SCAN_HITS, pdfScanTargets, probeRegionsOf,
+  buildOverlay, documentTargetOf, EMPTY_PROBE, EMPTY_SELECTION, mapBoardToSchematic, mapSchematicNet, mapSchematicToBoard, mappingOfLink, MAX_PDF_SCAN_HITS, pdfScanTargets, probeRegionsOf,
   sameView, selectionOfBoardTarget, uniqueComponentByRef, viewOfNetTarget, viewOfTarget,
 } from './probe';
 import type { ProbeInputs, SchematicView } from './probe';
@@ -1153,7 +1153,13 @@ class Controller {
 
   // --- selection ---
 
+  /** A selection made elsewhere (board, schematic, search) is the new target: keep old document-hit highlights painted but inactive. */
+  private deactivateDocHighlights(): void {
+    for (const [id, list] of this.docHighlights) if (list.some(item => item.active)) this.docHighlights.set(id, list.map(item => item.active ? { ...item, active: false } : item));
+  }
+
   private applyBoardSelection(selection: BoardSelectionState, origin: SelectionOrigin, goTo: boolean): void {
+    this.deactivateDocHighlights();
     const current = this.state.selection;
     const probe = this.state.probe;
     const next = sameSelection(current, selection) ? current : selection;
@@ -1161,7 +1167,8 @@ class Controller {
     this.schematicDriven = origin === 'schematic';
     this.patch({ selection: next });
     const documentNonce = !empty && (origin === 'board' || origin === 'inspector' || origin === 'search') ? probe.documentNonce + 1 : probe.documentNonce;
-    this.setProbe({ origin: empty ? null : origin, nonce: goTo ? probe.nonce + 1 : probe.nonce, documentNonce, documentRef: documentRefOf(this.boardIndex, next), boardMapping: origin === 'schematic' ? probe.boardMapping : null, boardNetMapping: origin === 'schematic' ? probe.boardNetMapping : null });
+    const document = documentTargetOf(this.boardIndex, next);
+    this.setProbe({ origin: empty ? null : origin, nonce: goTo ? probe.nonce + 1 : probe.nonce, documentNonce, documentRef: document?.ref ?? null, documentKind: document?.kind ?? null, boardMapping: origin === 'schematic' ? probe.boardMapping : null, boardNetMapping: origin === 'schematic' ? probe.boardNetMapping : null });
     if (this.schematicDriven) this.refreshCounterpart(); else this.recomputeProbe();
     this.refreshOverlays();
   }
@@ -1187,12 +1194,13 @@ class Controller {
   }
   private clearSelection(): void {
     this.applyBoardSelection(EMPTY_SELECTION, 'board', false);
-    this.setProbe({ origin: null, schematicMapping: null, boardMapping: null, schematicNetMapping: null, boardNetMapping: null, documentRef: null });
+    this.setProbe({ origin: null, schematicMapping: null, boardMapping: null, schematicNetMapping: null, boardNetMapping: null, documentRef: null, documentKind: null });
   }
 
   private pickSchematic(target: { documentId: string; instancePath: string; symbolId: string; pinId?: string }, origin: SelectionOrigin): void {
     const source = this.sources.find(candidate => candidate.documentId === target.documentId);
     if (!source) return;
+    this.deactivateDocHighlights();
     const selection: SchematicView['selection'] = { symbolKey: symbolKey(target.instancePath, target.symbolId) };
     if (target.pinId !== undefined) {
       const key = pinKey(target.instancePath, target.symbolId, target.pinId);
@@ -1207,7 +1215,8 @@ class Controller {
     const board = sameSelection(current, unique) ? current : unique;
     this.boardChoiceOrigin = 'schematic';
     this.patch({ selection: board });
-    this.setProbe({ origin, nonce: this.state.probe.nonce + 1, documentRef: documentRefOf(this.boardIndex, board), schematicNetMapping: null, boardMapping: mapping, boardNetMapping: null });
+    const document = documentTargetOf(this.boardIndex, board);
+    this.setProbe({ origin, nonce: this.state.probe.nonce + 1, documentRef: document?.ref ?? null, documentKind: document?.kind ?? null, schematicNetMapping: null, boardMapping: mapping, boardNetMapping: null });
     this.setSchematicView({ documentId: target.documentId, instancePath: target.instancePath, selection });
     this.refreshCounterpart();
     this.refreshOverlays();
@@ -1215,6 +1224,7 @@ class Controller {
   private selectSchematicNet(documentId: string, netId: string | null, preferred?: string): void {
     const source = this.sources.find(candidate => candidate.documentId === documentId);
     if (!source) return;
+    this.deactivateDocHighlights();
     const view = this.state.probe.schematic;
     const known = source.design.schematic.instances.map(instance => instance.path);
     const instancePath = preferred !== undefined && known.includes(preferred) ? preferred : view?.documentId === documentId ? view.instancePath : this.views.get(documentId) ?? known[0] ?? '';
@@ -1224,7 +1234,8 @@ class Controller {
     let board: BoardSelectionState = EMPTY_SELECTION;
     if (mapping?.status === 'unique') board = { componentId: null, pinId: null, net: mapping.candidates[0].name };
     this.patch({ selection: sameSelection(this.state.selection, board) ? this.state.selection : board });
-    this.setProbe({ origin: 'schematic', nonce: this.state.probe.nonce + 1, documentRef: documentRefOf(this.boardIndex, board), schematicMapping: null, schematicNetMapping: null, boardMapping: null, boardNetMapping: mapping });
+    const document = documentTargetOf(this.boardIndex, board);
+    this.setProbe({ origin: 'schematic', nonce: this.state.probe.nonce + 1, documentRef: document?.ref ?? null, documentKind: document?.kind ?? null, schematicMapping: null, schematicNetMapping: null, boardMapping: null, boardNetMapping: mapping });
     this.setSchematicView({ documentId, instancePath, selection: { netId } });
     this.refreshOverlays();
   }
@@ -1336,7 +1347,7 @@ class Controller {
       if (record.kind !== 'pdf' || !this.entries.get(record.id)?.pdf) continue;
       const id = record.id;
       const before = previous[id];
-      const overlay = buildOverlay(before, { report: this.state.pdfLinks[id], state: this.overlayStates.get(id) ?? 'idle', ref: this.state.probe.documentRef, extra: this.docHighlights.get(id) ?? NO_HIGHLIGHTS });
+      const overlay = buildOverlay(before, { report: this.state.pdfLinks[id], state: this.overlayStates.get(id) ?? 'idle', ref: this.state.probe.documentRef, kind: this.state.probe.documentKind, extra: this.docHighlights.get(id) ?? NO_HIGHLIGHTS });
       next[id] = overlay;
       count++;
       if (overlay !== before) changed = true;
@@ -1452,13 +1463,14 @@ class Controller {
       case 'documents': {
         const record = this.record(row.documentId);
         if (!record) return;
+        this.deactivateDocHighlights();
         this.routeTab('documents', row.documentId);
-        const highlight: ViewerHighlight = { id: `search:${row.itemIndex}`, kind: 'selection', page: row.page, rect: { x: row.x, y: row.y, width: row.width, height: row.height }, label: row.context, active: true };
-        this.docHighlights.set(row.documentId, [highlight]);
         this.mutate(manifest => setCamera(manifest, row.documentId, { ...manifest.cameras[row.documentId], page: row.page }));
         const component = uniqueComponentByRef(this.boardIndex, row.context);
         if (component) this.applyBoardSelection({ componentId: component, pinId: null, net: null }, 'search', true);
         else this.setProbe({ origin: 'search', nonce: this.state.probe.nonce + 1 });
+        const highlight: ViewerHighlight = { id: `search:${row.itemIndex}`, kind: 'selection', page: row.page, rect: { x: row.x, y: row.y, width: row.width, height: row.height }, label: row.context, active: true };
+        this.docHighlights.set(row.documentId, [highlight]);
         this.refreshOverlays();
         break;
       }

@@ -66,8 +66,10 @@ export interface ProbeState {
   schematicMapping: Mapping<SchematicTarget> | null;
   /** Schematic → board resolution of the current schematic selection (ambiguous → `chooseBoardTarget`). */
   boardMapping: Mapping<BoardTarget> | null;
-  /** The reference the document panes should look for (exact selected reference, if any). */
+  /** The reference or net name the document panes should look for (a selected pad targets its net, a part targets its reference). */
   documentRef: string | null;
+  /** Whether `documentRef` names a component reference (`ref`) or a net (`net`). */
+  documentKind: 'ref' | 'net' | null;
   /** Net-only board selection → schematic nets. `ambiguous` (several schematic nets carry the name) needs `chooseSchematicNet`; `missing` is explained, never guessed. */
   schematicNetMapping: Mapping<SchematicNetTarget> | null;
   /** Schematic net selection → board nets. `ambiguous` needs `chooseBoardNet`. */

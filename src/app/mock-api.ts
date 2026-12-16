@@ -196,7 +196,7 @@ export function createMockWorkspace(options: MockOptions = {}): MockWorkspace {
     board: options.empty ? null : board, boardIndex: options.empty ? null : boardIndex, boardKey: options.empty ? null : boardKey, boardPath: 'C:/service/mainboard.kicad_pcb', manifest: null, activeTab: 'board',
     split: { enabled: false, ratio: 0.5, right: null }, documents: docs, notes, notesBlocked: options.notesBlocked ? { text: 'notes.json is unreadable (invalid JSON).' } : null,
     save: { dirty: false, saving: false, failure: null }, selection: { componentId: null, pinId: null, net: null },
-    probe: { origin: null, nonce: 0, documentNonce: 0, schematic: null, schematicMapping: null, boardMapping: null, documentRef: null, schematicNetMapping: null, boardNetMapping: null },
+    probe: { origin: null, nonce: 0, documentNonce: 0, schematic: null, schematicMapping: null, boardMapping: null, documentRef: null, documentKind: null, schematicNetMapping: null, boardNetMapping: null },
     search: { query: '', result: null, pending: false }, link: null, pdfLinks: {}, overlays: {}, notices: [], persistence: options.persistence ?? 'native',
     import: { phase: 'idle', keyRequest: null, recents: [{ name: 'mainboard.kicad_pcb', path: 'C:/service/mainboard.kicad_pcb', openedAt: '2026-10-04T08:00:00.000Z' }, { name: 'older.gc', path: 'C:/service/older.gc', openedAt: '2026-09-01T08:00:00.000Z' }], file: options.empty ? null : { name: 'mainboard.kicad_pcb', path: 'C:/service/mainboard.kicad_pcb', key: boardKey }, progress: null, reportContext: null },
   };
@@ -239,7 +239,10 @@ export function createMockWorkspace(options: MockOptions = {}): MockWorkspace {
       if (target) schematic = schematicSelectionOf(target);
     }
     const documentNonce = state.probe.documentNonce + (componentId && (origin === 'board' || origin === 'inspector' || origin === 'search') ? 1 : 0);
-    return { probe: { origin, nonce, documentNonce, schematic: schematic ?? state.probe.schematic, schematicMapping: mapping, boardMapping: null, documentRef: component?.ref ?? null, schematicNetMapping: null, boardNetMapping: null } };
+    const pinNet = pinId ? boardIndex.pinById.get(pinId)?.net : undefined;
+    const documentRef = pinNet || component?.ref || null;
+    const documentKind: WorkspaceState['probe']['documentKind'] = documentRef ? (pinNet ? 'net' : 'ref') : null;
+    return { probe: { origin, nonce, documentNonce, schematic: schematic ?? state.probe.schematic, schematicMapping: mapping, boardMapping: null, documentRef, documentKind, schematicNetMapping: null, boardNetMapping: null } };
   };
   const schematicSelectionOf = (target: SchematicTarget): NonNullable<WorkspaceState['probe']['schematic']> => {
     const unit = target.units[0], pin = target.pin?.placements[0];
@@ -248,7 +251,7 @@ export function createMockWorkspace(options: MockOptions = {}): MockWorkspace {
   };
   const selectComponent: WorkspaceActions['selectComponent'] = (id, opts) => {
     record_('selectComponent', id, opts);
-    set({ selection: { componentId: id, pinId: null, net: null }, ...(id ? probeFor(opts?.origin ?? 'inspector', id, null, !!opts?.center) : { probe: { ...state.probe, schematicMapping: null, documentRef: null } }) });
+    set({ selection: { componentId: id, pinId: null, net: null }, ...(id ? probeFor(opts?.origin ?? 'inspector', id, null, !!opts?.center) : { probe: { ...state.probe, schematicMapping: null, documentRef: null, documentKind: null } }) });
   };
   const selectPin: WorkspaceActions['selectPin'] = (id, opts) => {
     record_('selectPin', id, opts);
@@ -316,7 +319,7 @@ export function createMockWorkspace(options: MockOptions = {}): MockWorkspace {
       const netMapping = name && schIndex ? mapBoardNetToSchematic(boardIndex, schIndex, name, aliases) : null;
       const unique = netMapping?.status === 'unique' ? netMapping.candidates[0] : null;
       set({ selection: name ? { componentId: null, pinId: null, net: name } : { ...state.selection, net: null },
-        probe: { ...state.probe, origin: origin ?? 'inspector', ...(name ? { schematicMapping: null, documentRef: name, schematicNetMapping: netMapping, boardNetMapping: null } : { schematicNetMapping: null }),
+        probe: { ...state.probe, origin: origin ?? 'inspector', ...(name ? { schematicMapping: null, documentRef: name, documentKind: 'net' as const, schematicNetMapping: netMapping, boardNetMapping: null } : { schematicNetMapping: null }),
           ...(unique ? { schematic: { documentId: unique.documentId, instancePath: unique.scopePath ?? rootPath(unique.documentId), selection: { netId: unique.netId } } } : {}) } });
     },
     selectSchematicSymbol: target => {

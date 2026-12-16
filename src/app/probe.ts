@@ -15,7 +15,7 @@ import type { BoardSelectionState, DocumentOverlay, ProbeState } from './api';
  * a unique mapping is followed, an ambiguous one is handed to the user, nothing is ever linked by guesswork.
  */
 export const EMPTY_SELECTION: BoardSelectionState = Object.freeze({ componentId: null, pinId: null, net: null });
-export const EMPTY_PROBE: ProbeState = Object.freeze({ origin: null, nonce: 0, documentNonce: 0, schematic: null, schematicMapping: null, boardMapping: null, documentRef: null, schematicNetMapping: null, boardNetMapping: null });
+export const EMPTY_PROBE: ProbeState = Object.freeze({ origin: null, nonce: 0, documentNonce: 0, schematic: null, schematicMapping: null, boardMapping: null, documentRef: null, documentKind: null, schematicNetMapping: null, boardNetMapping: null });
 
 export type SchematicView = NonNullable<ProbeState['schematic']>;
 export interface ProbeInputs {
@@ -89,13 +89,24 @@ export function mapSchematicNet(inputs: ProbeInputs, documentId: string, netId: 
 /** Board selection a chosen/unique board target stands for. The first pad of a split-pad pin is selected; its net is the pin's single net. */
 export const selectionOfBoardTarget = (target: BoardTarget): BoardSelectionState => ({ componentId: target.componentId, pinId: target.pin?.pinIds[0] ?? null, net: target.pin?.net || null });
 
-/** The exact reference the document panes should look for: the selected part's reference, else the selected net's name. */
-export function documentRefOf(board: BoardIndex | null, selection: BoardSelectionState): string | null {
+export interface DocumentTarget { ref: string; kind: 'ref' | 'net' }
+/**
+ * What the document panes should look for: a selected pin targets its net in the PDF, a selected part targets its reference, and a
+ * net-only selection targets the net's name. A pin without a net keeps the part's reference so the part still resolves.
+ */
+export function documentTargetOf(board: BoardIndex | null, selection: BoardSelectionState): DocumentTarget | null {
   if (selection.componentId) {
+    if (selection.pinId) {
+      const net = board?.pinById.get(selection.pinId)?.net;
+      if (net && normalizeKey(net)) return { ref: net, kind: 'net' };
+    }
     const ref = board?.componentById.get(selection.componentId)?.ref;
-    if (ref && normalizeKey(ref)) return ref;
+    if (ref && normalizeKey(ref)) return { ref, kind: 'ref' };
   }
-  return selection.net && normalizeKey(selection.net) ? selection.net : null;
+  return selection.net && normalizeKey(selection.net) ? { ref: selection.net, kind: 'net' } : null;
+}
+export function documentRefOf(board: BoardIndex | null, selection: BoardSelectionState): string | null {
+  return documentTargetOf(board, selection)?.ref ?? null;
 }
 
 /** The single board component whose reference literally equals `text` (after NFKC/trim); null for none or duplicates. */
@@ -111,8 +122,8 @@ export const sameView = (a: SchematicView | null, b: SchematicView | null) => a 
 // PDF cross-reference
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Hard cap of painted regions per document (the report itself is capped per link and in total; truncation is disclosed). */
-export const MAX_PROBE_REGIONS = 1500;
+/** Hard cap of painted regions per document, matching the scan hit budget so no scanned hit is dropped from the overlay. */
+export const MAX_PROBE_REGIONS = 20_000;
 /** Upper bound of recorded hits of ONE PDF scan (below the session default of 50k: the overlay never paints that many anyway). */
 export const MAX_PDF_SCAN_HITS = 20_000;
 
@@ -162,28 +173,31 @@ const EMPTY_REGIONS: readonly ViewerProbeRegion[] = Object.freeze([]);
 const sameRect = (a: ViewerHighlight['rect'], b: ViewerHighlight['rect']) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 const sameHighlights = (a: readonly ViewerHighlight[], b: readonly ViewerHighlight[]) => a === b || (a.length === b.length && a.every((item, i) => item.id === b[i].id && item.kind === b[i].kind && item.page === b[i].page && item.active === b[i].active && item.label === b[i].label && item.confidence === b[i].confidence && sameRect(item.rect, b[i].rect)));
 
-/** 'selection' highlights of the literal hits of the selected reference (the first one is the navigated hit). */
-export function selectionHighlightsOf(report: PdfLinkReport | undefined, ref: string | null): ViewerHighlight[] {
+/** 'selection' highlights of the literal hits of the selected reference or net (the first one is the navigated hit when marked). */
+export function selectionHighlightsOf(report: PdfLinkReport | undefined, ref: string | null, kind?: 'ref' | 'net' | null, markActive = true): ViewerHighlight[] {
   if (!report || !ref) return [];
   const key = normalizeKey(ref);
   const out: ViewerHighlight[] = [];
   for (const link of report.links) {
+    if (kind && link.kind !== kind) continue;
     if (normalizeKey(link.name) !== key) continue;
     link.hits.forEach((hit, i) => out.push({
-      id: `sel:${link.kind}:${hit.itemIndex}:${i}`, kind: 'selection', page: hit.page, rect: { x: hit.x, y: hit.y, width: hit.width, height: hit.height }, label: link.name, active: out.length === 0,
+      id: `sel:${link.kind}:${hit.itemIndex}:${i}`, kind: 'selection', page: hit.page, rect: { x: hit.x, y: hit.y, width: hit.width, height: hit.height }, label: link.name, active: markActive && out.length === 0,
       ...(hit.source === 'ocr' ? { confidence: hit.confidence ?? 0 } : {}),
     }));
   }
   return out;
 }
 
-export interface OverlayInput { report?: PdfLinkReport; state: DocumentOverlay['state']; ref: string | null; extra: readonly ViewerHighlight[] }
+export interface OverlayInput { report?: PdfLinkReport; state: DocumentOverlay['state']; ref: string | null; kind?: 'ref' | 'net' | null; extra: readonly ViewerHighlight[] }
 /** Rebuilds the overlay of one document, returning `previous` itself when nothing visible changed (stable references for React). */
 export function buildOverlay(previous: DocumentOverlay | undefined, input: OverlayInput): DocumentOverlay {
   const index = input.report ? probeRegionsOf(input.report) : undefined;
   const regions = index && index.regions.length ? index.regions : EMPTY_REGIONS;
   const state = input.state === 'ready' && (input.report?.truncated || input.report?.linksTruncated || index?.truncated) ? 'truncated' : input.state;
-  const all = [...selectionHighlightsOf(input.report, input.ref), ...input.extra];
+  // An explicit document hit (documents list/search row) is the navigated target; the selected reference/net stays painted but not active.
+  const extraActive = input.extra.some(item => item.active);
+  const all = [...input.extra, ...selectionHighlightsOf(input.report, input.ref, input.kind, !extraActive)];
   const highlights = all.length ? all : EMPTY_HIGHLIGHTS;
   if (previous && previous.state === state && previous.probeRegions === regions && sameHighlights(previous.highlights, highlights)) return previous;
   return { highlights: previous && sameHighlights(previous.highlights, highlights) ? previous.highlights : highlights as ViewerHighlight[], probeRegions: regions as ViewerProbeRegion[], state };

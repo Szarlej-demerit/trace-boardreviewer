@@ -1,0 +1,2 @@
+- Selecting a board part as a whole follows its reference in the attached PDF; selecting one of its pins follows the pin's net instead. The Inspector's Documents hits also show the matching reference or net link.
+- Choosing a later occurrence from the Documents hits ("Choose the one to open") now navigates the PDF to that occurrence instead of keeping the first occurrence active.

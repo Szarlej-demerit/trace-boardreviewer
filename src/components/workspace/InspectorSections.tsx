@@ -127,13 +127,13 @@ function DocumentHits({ doc, link, state, onOpen }: { doc: DocumentRuntime; link
   return <div className="wsp-card wsp-doc-card" data-testid="document-hits-card"><div className="wsp-doc-name"><FileText size={13} /><span title={doc.record.name}>{doc.record.name}</span></div>{scanNote}{body}{truncated && <p className="wsp-reason">{t('inspector.scanTruncated')}</p>}</div>;
 }
 
-export function DocumentsSection({ api, refName, onOpen }: { api: WorkspaceApi; refName: string | null; onOpen(documentId: string, hit: PdfLinkHit): void }) {
+export function DocumentsSection({ api, refName, linkKind = 'ref', onOpen }: { api: WorkspaceApi; refName: string | null; linkKind?: 'ref' | 'net'; onOpen(documentId: string, hit: PdfLinkHit): void }) {
   const { state } = api;
   const { t } = useUi();
   const pdfs = state.documents.filter(doc => doc.record.kind === 'pdf' && (doc.status === 'ready' || doc.pdf));
   return <Section title={t('inspector.documents')} testId="inspector-documents" icon={<FileText size={12} />}>
     {!pdfs.length ? <p className="empty-caption">{t('inspector.noPdf')}</p> : !refName ? <p className="empty-caption">{t('inspector.selectForPdf')}</p>
-      : pdfs.map(doc => <DocumentHits key={doc.record.id} doc={doc} state={state} link={state.pdfLinks[doc.record.id]?.links.find(link => link.kind === 'ref' && link.name === refName) ?? null} onOpen={hit => onOpen(doc.record.id, hit)} />)}
+      : pdfs.map(doc => <DocumentHits key={doc.record.id} doc={doc} state={state} link={state.pdfLinks[doc.record.id]?.links.find(link => link.kind === linkKind && link.name === refName) ?? null} onOpen={hit => onOpen(doc.record.id, hit)} />)}
   </Section>;
 }
 

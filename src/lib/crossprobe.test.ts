@@ -8,7 +8,8 @@ import {
   buildBoardIndex, buildSchematicIndex, boardComponentsByRef, boardNetsByName, boardPinsByNumber, compileAliases, linkBoardSchematic, mapBoardNetToSchematic, mapBoardSelectionToSchematic,
   mapSchematicNetToBoard, mapSchematicSelectionToBoard, naturalCompare, normalizeKey, resolvePdfDocuments, resolvePdfRefHits, searchAll,
 } from './crossprobe';
-import type { BoardIndex, SchematicIndex } from './crossprobe';
+import type { BoardIndex, PdfLinkReport, SchematicIndex } from './crossprobe';
+import { probeRegionsOf } from '../app/probe';
 import { expectCostAtMost, expectScaling } from '../test-support/timing';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -685,6 +686,22 @@ describe('PDF hits -> board', () => {
       expect(link('R2').hits.map(h => h.literal), `${count}`).toEqual(['exact']);
       expect(link('R2').caseInsensitiveHits.map(h => h.literal), `${count}`).toEqual(['case-differs']);
     }
+  });
+  it('keeps every reference and net link and all hits of large schematics by default', () => {
+    const many = Array.from({ length: 1200 }, (_, i) => cand('ref', `U${i}`, [hit(1, i, `U${i}`)]));
+    const netHits = Array.from({ length: 40 }, (_, i) => hit(1 + (i % 3), i, 'GND'));
+    const report = resolvePdfRefHits([...many, cand('net', 'GND', netHits)], board);
+    expect(report.linksTruncated).toBe(false);
+    expect(report.totalLinks).toBe(1201);
+    expect(report.links).toHaveLength(1201);
+    expect(report.links.find(link => link.name === 'GND')!.hits).toHaveLength(40);
+  });
+  it('does not cut the clickable regions of a large report at 1500 hits', () => {
+    const hits = Array.from({ length: 1600 }, (_, i) => ({ ...hit(1 + (i % 4), i, 'R1'), literal: 'exact' as const }));
+    const report = { links: [{ kind: 'ref', name: 'R1', status: 'unique', hits, hitsTotal: hits.length }] } as unknown as PdfLinkReport;
+    const index = probeRegionsOf(report);
+    expect(index.truncated).toBe(false);
+    expect(index.regions).toHaveLength(1600);
   });
   it('resolves several documents independently', () => {
     const reports = resolvePdfDocuments([

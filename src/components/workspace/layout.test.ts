@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { WorkspaceApi } from '../../app/api';
 import { DocumentList } from './DocumentList';
+import { DocumentsSection } from './InspectorSections';
 import { SchematicBanners, needsBanner, schematicOverlay } from './Tabs';
 import { UiContext, type UiContextValue } from './ui-context';
 import { createFormatters, createTranslator, renderMessage } from '../../lib/i18n';
@@ -92,5 +93,30 @@ describe('board-candidate banner is an overlay (W-fin-crossprobe-01)', () => {
     expect(host).toMatch(/pointer-events:\s*none/);
     expect(rule(viewer, '.schv-host-overlay>*') ?? '').toMatch(/pointer-events:\s*auto/);
     expect(rule(viewer, '.schv-stage') ?? '').toMatch(/position:\s*relative/);
+  });
+});
+
+describe('Inspector documents section follows the selected target kind', () => {
+  const hit = (page: number, context: string) => ({ page, itemIndex: page, x: 1, y: 2, width: 3, height: 4, context, literal: 'exact' as const });
+  const link = (kind: 'ref' | 'net', name: string, context: string) => ({
+    documentId: 'doc-pdf', kind, name, status: 'unique', reasons: [], targets: [], targetsTotal: 1,
+    hits: [hit(1, context)], hitsTotal: 1, pages: [1], caseInsensitiveHits: [], caseInsensitiveHitsTotal: 0, caseInsensitiveTargets: [],
+    needsHitChoice: false, needsTargetChoice: false,
+  });
+  const api = {
+    state: {
+      documents: [{ record: { id: 'doc-pdf', kind: 'pdf', name: 'service.pdf', path: '/x/service.pdf', size: 1 }, status: 'ready' }],
+      pdfLinks: { 'doc-pdf': { documentId: 'doc-pdf', links: [link('ref', 'GND', 'R1 ref hit'), link('net', 'GND', 'GND net hit')], totalLinks: 2, linksTruncated: false, truncated: false, totalHits: 2, counts: { unique: 2, duplicateHits: 0, ambiguousBoardRef: 0, missing: 0 } } },
+      overlays: {},
+    },
+  } as unknown as WorkspaceApi;
+  const ui: UiContextValue = { t: createTranslator('en'), fmt: createFormatters('en'), language: 'en', text: message => renderMessage('en', message), copy: () => {} };
+  const render = (linkKind: 'ref' | 'net') => renderToStaticMarkup(createElement(UiContext.Provider, { value: ui }, createElement(DocumentsSection, { api, refName: 'GND', linkKind, onOpen: () => {} })));
+
+  it('shows the reference hit for a component target and the net hit for a pin target', () => {
+    expect(render('ref')).toContain('R1 ref hit');
+    expect(render('ref')).not.toContain('GND net hit');
+    expect(render('net')).toContain('GND net hit');
+    expect(render('net')).not.toContain('R1 ref hit');
   });
 });

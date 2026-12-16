@@ -73,7 +73,7 @@ export function Inspector({ api, floating, activeDocumentId, onLocate, onEditNot
         render={(p: BoardPin) => <button type="button" className={'pin-row' + (p.id === selectedPin?.id ? ' selected' : '') + (p.net && p.net === selectedNet ? ' linked' : '')} data-testid="pin-row" onClick={() => actionsRef.current.selectPin(p.id, { origin: 'inspector' })} aria-pressed={p.id === selectedPin?.id} title={t('inspector.pinTitle', { number: p.number, name: p.name || '—', net: p.net || t('canvas.noNet') })}><span>{p.number}</span><span>{p.name || '—'}</span><span>{p.net || '—'}</span></button>} /> : <p className="empty-caption">{t('inspector.noPinData')}</p>}
       {netSection}
       <SchematicSection api={api} componentId={selected.id} pinNumber={selectedPin?.number ?? null} pinId={selectedPin?.id ?? null} onShow={onShowSchematic} onLink={onLink} />
-      <DocumentsSection api={api} refName={state.probe.documentRef ?? selected.ref} onOpen={onOpenHit} />
+      <DocumentsSection api={api} refName={state.probe.documentRef ?? (selectedPin?.net || selected.ref)} linkKind={state.probe.documentKind ?? (selectedPin?.net ? 'net' : 'ref')} onOpen={onOpenHit} />
       <NotesSection api={api} componentRef={selected.ref} componentId={selected.id} pinId={selectedPin?.id ?? null} pinNumber={selectedPin?.number ?? null} onEdit={onEditNote} />
       <BookmarksSection api={api} documentId={activeDocumentId} onOpen={onOpenPage} />
     </div> : selectedNet ? <div className="inspector-content" key={'net:' + selectedNet}>

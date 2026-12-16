@@ -428,15 +428,15 @@ describe('selection and cross-probe', () => {
     const { selectComponent, selectPin, selectNet, clearSelection } = h.controller.actions;
     expect(h.state().probe).toMatchObject({ nonce: 0, documentNonce: 0 });
     selectComponent('r1');
-    expect(h.state().probe).toMatchObject({ origin: 'board', nonce: 0, documentNonce: 1, documentRef: 'R1' });
+    expect(h.state().probe).toMatchObject({ origin: 'board', nonce: 0, documentNonce: 1, documentRef: 'R1', documentKind: 'ref' });
     selectComponent('r1'); // a repeated click asks the document to go to the part again
     expect(h.state().probe).toMatchObject({ nonce: 0, documentNonce: 2 });
     selectPin(pinOf(h, 'r1', '1').id);
-    expect(h.state().probe).toMatchObject({ nonce: 0, documentNonce: 3, documentRef: 'R1' });
+    expect(h.state().probe).toMatchObject({ nonce: 0, documentNonce: 3, documentRef: 'VCC', documentKind: 'net' });
     selectNet('OUT');
-    expect(h.state().probe).toMatchObject({ nonce: 1, documentNonce: 4, documentRef: 'OUT' });
+    expect(h.state().probe).toMatchObject({ nonce: 1, documentNonce: 4, documentRef: 'OUT', documentKind: 'net' });
     clearSelection();
-    expect(h.state().probe).toMatchObject({ nonce: 1, documentNonce: 4, documentRef: null });
+    expect(h.state().probe).toMatchObject({ nonce: 1, documentNonce: 4, documentRef: null, documentKind: null });
     h.controller.actions.selectSchematicSymbol({ documentId: 'doc-sch', instancePath: '', symbolId: 'R2', ref: 'R2' });
     expect(h.state().probe.documentNonce).toBe(4); // the schematic drives that selection; it has its own nonce
     expect(h.state().probe.nonce).toBe(2);
@@ -688,6 +688,48 @@ describe('PDF cross-reference', () => {
     expect(h.state().overlays['doc-pdf'].highlights).toHaveLength(2);
     h.controller.actions.selectComponent('r2');
     expect(h.state().overlays['doc-pdf'].highlights).toEqual([]);
+  });
+
+  it('targets a component reference for a whole part and the pin net for a selected pin', async () => {
+    const h = await withPdf();
+    const { selectComponent, selectPin, clearSelection } = h.controller.actions;
+    selectComponent('r1');
+    expect(h.state().probe).toMatchObject({ documentRef: 'R1', documentKind: 'ref' });
+    expect(h.state().overlays['doc-pdf'].highlights).toMatchObject([{ kind: 'selection', label: 'R1', page: 1, active: true }]);
+    selectPin(pinOf(h, 'r2', '2').id); // R2 pin 2 is on GND
+    expect(h.state().probe).toMatchObject({ documentRef: 'GND', documentKind: 'net' });
+    expect(h.state().overlays['doc-pdf'].highlights).toMatchObject([{ kind: 'selection', label: 'GND', page: 3, active: true }]);
+    // Selecting the whole part again goes back to its reference.
+    selectComponent('r2');
+    expect(h.state().probe).toMatchObject({ documentRef: 'R2', documentKind: 'ref' });
+    clearSelection();
+    expect(h.state().probe).toMatchObject({ documentRef: null, documentKind: null });
+    // Picking a pin in the Inspector also raises a fresh document navigation to its net.
+    const beforeNav = h.state().probe.documentNonce;
+    selectPin(pinOf(h, 'r1', '1').id, { origin: 'inspector' });
+    expect(h.state().probe).toMatchObject({ documentRef: 'VCC', documentKind: 'net', nonce: 0, documentNonce: beforeNav + 1 });
+  });
+
+  it('an explicit occurrence picked from the Documents hits becomes the active highlight over the selected part hits', async () => {
+    const h = await withPdf();
+    h.controller.actions.selectComponent('u1');
+    expect(h.state().overlays['doc-pdf'].highlights.filter(item => item.active)).toMatchObject([{ page: 1, label: 'U1' }]);
+    const link = h.state().pdfLinks['doc-pdf'].links.find(item => item.name === 'U1')!;
+    const second = link.hits[1];
+    h.controller.actions.activateSearchRow({
+      source: 'documents', documentId: 'doc-pdf', documentName: 'service.pdf',
+      page: second.page, itemIndex: second.itemIndex, x: second.x, y: second.y, width: second.width, height: second.height, context: second.context,
+    });
+    const highlights = h.state().overlays['doc-pdf'].highlights;
+    expect(highlights.filter(item => item.active)).toMatchObject([{ active: true, page: 2, rect: { x: second.x, y: second.y, width: second.width, height: second.height } }]);
+    expect(highlights[0]).toMatchObject({ active: true, page: 2 });
+    expect(highlights.some(item => item.id.startsWith('search:') && item.active)).toBe(true);
+    expect(highlights.filter(item => item.id.startsWith('sel:')).every(item => !item.active)).toBe(true);
+    // A later board selection becomes the target again; the earlier document hit stays painted but inactive.
+    h.controller.actions.selectComponent('r1');
+    const after = h.state().overlays['doc-pdf'].highlights;
+    expect(after.filter(item => item.active)).toMatchObject([{ kind: 'selection', label: 'R1', page: 1 }]);
+    expect(after.find(item => item.id.startsWith('search:'))).toMatchObject({ active: false, page: 2 });
   });
 
   it('activating a region selects the board part (a click on one of several hits picks that occurrence); nets select by name', async () => {

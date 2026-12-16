@@ -910,7 +910,7 @@ export interface PdfLinkReport {
   counts: { unique: number; duplicateHits: number; ambiguousBoardRef: number; missing: number };
 }
 export interface PdfLinkOptions { documentId?: string; truncated?: boolean; totalHits?: number; maxLinks?: number; maxHitsPerLink?: number }
-export const DEFAULT_PDF_LINK_LIMITS = Object.freeze({ maxLinks: 1000, maxHitsPerLink: 25 });
+export const DEFAULT_PDF_LINK_LIMITS = Object.freeze({ maxLinks: 20_000, maxHitsPerLink: 2000 });
 
 const edgeCharacter = /[\s()[\]{}<>.,;:!?"'`*]/;
 const tokenPattern = /[^\s,;:()[\]{}<>"'|=]+/g;
