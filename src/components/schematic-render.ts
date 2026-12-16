@@ -340,7 +340,13 @@ export function symbolGeometry(sym: SchSymbol): { draw: SchBounds; hit: SchBound
   }
   for (const pin of sym.pins) {
     grow(pins, pin.body.x, pin.body.y); grow(pins, pin.at.x, pin.at.y);
-    if (!pin.hidden) { grow(draw, pin.at.x, pin.at.y); grow(draw, pin.body.x, pin.body.y); }
+    if (!pin.hidden) {
+      grow(draw, pin.at.x, pin.at.y); grow(draw, pin.body.x, pin.body.y);
+      for (const text of pin.texts ?? []) {
+        const o = normalizeTextOrientation(text.angle, text.anchor);
+        for (const p of textCorners(text.at, o.angle, o.anchor, textWidth(text.text, text.size), text.size)) grow(draw, p.x, p.y);
+      }
+    }
   }
   for (const field of sym.fields) {
     if (field.hidden || !field.at || !field.value) continue;
@@ -896,6 +902,10 @@ function drawSymbolText(pen: TextPen, scene: SheetScene, index: number) {
       const layout = layoutPinText(pin);
       if (pin.showNumber !== false) pen.draw(pin.number, layout.number, pin.numberSize ?? PIN_TEXT_SIZE, pal.pinText);
       if (layout.name && pin.showName !== false) pen.draw(pin.name, layout.name, pin.nameSize ?? PIN_TEXT_SIZE, pal.muted);
+      for (const text of pin.texts ?? []) {
+        const o = normalizeTextOrientation(text.angle, text.anchor);
+        pen.draw(text.text, { at: text.at, angle: o.angle, anchor: o.anchor, dy: 0 }, text.size, pal.muted);
+      }
     }
   }
 }

@@ -211,6 +211,12 @@ describe('symbol geometry', () => {
     const g = symbolGeometry(s);
     expect(g.draw.maxX).toBeGreaterThan(20); expect(g.hit.maxX).toBeLessThan(2);
   });
+  it('visible pin property texts extend culling bounds but never the click area', () => {
+    const s = resistor('r1', 0, 0);
+    s.pins[0].texts = [{ name: 'Pin_ID', text: 'LONG PIN ATTRIBUTE', at: P(20, 0), angle: 0, size: 2, anchor: 'start' }];
+    const g = symbolGeometry(s);
+    expect(g.draw.maxX).toBeGreaterThan(20); expect(g.hit.maxX).toBeLessThan(2);
+  });
   it('symbolDetail picks dot, box, full by projected size', () => {
     expect(symbolDetail(1, 1)).toBe(0); expect(symbolDetail(1, 5)).toBe(1); expect(symbolDetail(2.5, 8)).toBe(2);
   });

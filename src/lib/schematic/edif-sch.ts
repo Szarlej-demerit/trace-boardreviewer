@@ -249,7 +249,11 @@ const PIN_TYPE: Readonly<Record<string, SchPinType>> = {
 };
 
 interface PortLocal { at: RawPoint; body: RawPoint }
-interface ViewPort { aliases: string[]; display: string; number: string; type: SchPinType; local?: PortLocal; showName?: boolean; showNumber?: boolean; nameSizeRaw?: number; numberSizeRaw?: number }
+interface PortText { name: string; text: string; display: TextDisplay }
+interface ViewPort {
+  aliases: string[]; display: string; number: string; type: SchPinType; properties: PropertyValue[];
+  local?: PortLocal; showName?: boolean; showNumber?: boolean; nameSizeRaw?: number; numberSizeRaw?: number; texts?: PortText[];
+}
 type ViewFigure = { kind: 'poly'; group: string; points: RawPoint[] } | { kind: 'circle'; group: string; center: RawPoint; radius: number } | { kind: 'rect'; group: string; min: RawPoint; max: RawPoint };
 interface CellView {
   node: SexprList;
@@ -346,7 +350,8 @@ function readCellView(libraryNames: string[], cellNames: string[], cellDisplay: 
     const aliases = [...new Set(namesOf(portNode.items[1]).map(fold))];
     const display = displayOf(portNode.items[1]) || identifierOf(portNode.items[1]);
     const direction = textOf(kid(portNode, 'direction')).toLowerCase();
-    ports.push({ aliases, display, number: textOf(kid(portNode, 'designator')) || display, type: PIN_TYPE[direction] ?? 'unspecified' });
+    const portProperties = kids(portNode, 'property').map(node => parseProperty(node)).filter((p): p is PropertyValue => p !== null);
+    ports.push({ aliases, display, number: textOf(kid(portNode, 'designator')) || display, type: PIN_TYPE[direction] ?? 'unspecified', properties: portProperties });
   }
   const aliasPort = (aliases: readonly string[]): ViewPort | undefined => {
     for (const alias of aliases) for (const port of ports) if (port.aliases.includes(alias)) return port;
@@ -370,6 +375,20 @@ function readCellView(libraryNames: string[], cellNames: string[], cellDisplay: 
     const numberDisplayNode = keywordDisplay ? findDisplay(keywordDisplay) : undefined;
     const numberDisplay = numberDisplayNode ? parseDisplay(numberDisplayNode, groups) : undefined;
     if (numberDisplay) { port.showNumber = numberDisplay.visible; port.numberSizeRaw = numberDisplay.sizeRaw; }
+    const texts: PortText[] = [];
+    for (const propertyDisplay of kids(implementation, 'propertydisplay')) {
+      const propertyName = propertyDisplay.items[1];
+      if (!propertyName) continue;
+      const keys = [...new Set([...namesOf(propertyName).map(fold), ...atoms(propertyName).map(fold)])].filter(Boolean);
+      const property = port.properties.find(item => item.keys.some(key => keys.includes(key)));
+      const text = property?.value.trim();
+      if (!property || !text) continue;
+      const displayNode = findDisplay(propertyDisplay);
+      const display = displayNode ? parseDisplay(displayNode, groups) : undefined;
+      if (!display || !display.visible) continue;
+      texts.push({ name: property.label || displayOf(propertyName) || keys[0] || 'Property', text, display });
+    }
+    if (texts.length) port.texts = texts;
   }
   const contents = kid(view, 'contents');
   const figures: ViewFigure[] = [];
@@ -642,14 +661,19 @@ export const parseEdifSch: SchematicParser = (input): Schematic | null => {
     const pageHeightRaw = rectA && rectB ? Math.max(rectA.y, rectB.y) : 0;
     const paper = rectA && rectB ? { width: snap(Math.abs(rectB.x - rectA.x) * unitMm), height: snap(Math.abs(rectB.y - rectA.y) * unitMm) } : undefined;
     const toModel = (point: RawPoint, transform: Transform = IDENTITY): SchPoint => pointToModel(point, pageHeightRaw, transform);
-    const textGeometry = (display: TextDisplay): { at: SchPoint; angle: number; anchor: TextAnchor; size: number } => {
-      const base = toModel(display.origin);
+    const textGeometry = (display: TextDisplay, transform: Transform = IDENTITY): { at: SchPoint; angle: number; anchor: TextAnchor; size: number } => {
+      const base = toModel(display.origin, transform);
       const size = snap(display.sizeRaw * unitMm);
-      const rad = display.angle * Math.PI / 180;
+      // EDIF text direction in Y-up is (cos a, sin a); the instance transform maps it, and atan2 keeps the Y-down model angle.
+      const localRad = display.angle * Math.PI / 180;
+      const dx = transform.a * Math.cos(localRad) + transform.b * Math.sin(localRad);
+      const dy = transform.c * Math.cos(localRad) + transform.d * Math.sin(localRad);
+      const angle = ((Math.atan2(dy, dx) * 180 / Math.PI) % 360 + 360) % 360;
+      const rad = angle * Math.PI / 180;
       const offset = display.vertical === 'lower' ? size / 2 : display.vertical === 'upper' ? -size / 2 : 0;
       return {
         at: { x: snap(base.x - Math.sin(rad) * offset), y: snap(base.y - Math.cos(rad) * offset) },
-        angle: display.angle, anchor: display.anchor, size,
+        angle: snap(angle), anchor: display.anchor, size,
       };
     };
 
@@ -822,12 +846,17 @@ export const parseEdifSch: SchematicParser = (input): Schematic | null => {
         const local = port.local ?? { at: { x: 0, y: 0 }, body: { x: 0, y: 0 } };
         const at = toModel(local.at, transform), body = toModel(local.body, transform);
         const display = port.display && !port.display.startsWith('&') && port.display !== number ? port.display : '';
+        const texts = (port.texts ?? []).map(item => {
+          const geometry = textGeometry(item.display, transform);
+          return { name: item.name, text: item.text, at: geometry.at, angle: geometry.angle, anchor: geometry.anchor, size: geometry.size };
+        });
         pins.push({
           id: pinId, number, name: display, at, body, type: port.type, hidden: false, unit: 0,
           ...(port.showNumber === false ? { showNumber: false } : {}),
           ...(port.showName === false ? { showName: false } : {}),
           ...(port.numberSizeRaw !== undefined ? { numberSize: snap(port.numberSizeRaw * unitMm) } : {}),
           ...(port.nameSizeRaw !== undefined ? { nameSize: snap(port.nameSizeRaw * unitMm) } : {}),
+          ...(texts.length ? { texts } : {}),
         });
         for (const alias of port.aliases) setDefault(pinByPort, alias, pinId);
       }
@@ -863,7 +892,10 @@ export const parseEdifSch: SchematicParser = (input): Schematic | null => {
         else if (graphic.kind === 'circle') { boundPoints.push({ x: graphic.center.x - graphic.radius, y: graphic.center.y - graphic.radius }, { x: graphic.center.x + graphic.radius, y: graphic.center.y + graphic.radius }); }
         else if (graphic.kind === 'rect') boundPoints.push(graphic.min, graphic.max);
       }
-      for (const pin of pins) boundPoints.push(pin.at, pin.body);
+      for (const pin of pins) {
+        boundPoints.push(pin.at, pin.body);
+        for (const text of pin.texts ?? []) boundPoints.push(text.at);
+      }
       if (cellView.bbox) {
         for (const corner of [cellView.bbox.min, { x: cellView.bbox.min.x, y: cellView.bbox.max.y }, cellView.bbox.max, { x: cellView.bbox.max.x, y: cellView.bbox.min.y }]) boundPoints.push(toModel(corner, transform));
       }

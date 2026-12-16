@@ -46,6 +46,8 @@ export interface SchPin {
   /** Text heights in mm from the source file (EDIF display textHeight); the viewer falls back to its pin text size. */
   numberSize?: number;
   nameSize?: number;
+  /** Additional visible pin property texts (EDIF propertyDisplay with visible true), placed in sheet coordinates. */
+  texts?: SchPinText[];
   /** Library unit the pin belongs to; 0 = common to every unit. */
   unit: number;
   /**
@@ -53,6 +55,17 @@ export interface SchPin {
    * this to that name so the engine can honour it; undefined for every other pin.
    */
   implicitNet?: string;
+}
+
+/** A visible property text of a pin (for example EDIF Pin_ID), with its source placement converted to sheet coordinates. */
+export interface SchPinText {
+  /** Source property name (for tests and diagnostics; the viewer draws `text`). */
+  name?: string;
+  text: string;
+  at: SchPoint;
+  angle: number;
+  anchor: 'start' | 'middle' | 'end';
+  size: number;
 }
 
 export interface SchPolyline { kind: 'poly'; points: SchPoint[]; width: number; filled: boolean }

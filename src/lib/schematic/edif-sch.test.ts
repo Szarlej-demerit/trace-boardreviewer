@@ -337,6 +337,103 @@ describe('EDIF schematic parser', () => {
     expect(parsed.schematic.defs[0]!.labels.map(label => label.text)).not.toContain('VCC053');
   });
 
+  it('shows visible port propertyDisplay texts such as Pin_ID and skips hidden Pin_Type', () => {
+    const WITH_PIN_ATTRIBUTES = `(edif pins
+      (edifVersion 2 0 0)
+      (edifLevel 0)
+      (library Lib
+        (edifLevel 0)
+        (technology
+          (numberDefinition (scale 1 (e 1 -8) (unit DISTANCE)))
+          (figureGroup ATTRIBUTE (textHeight 350000))
+        )
+        (cell IC
+          (cellType GENERIC)
+          (view ICVIEW
+            (viewType SCHEMATIC)
+            (interface
+              (designator "U")
+              (port VIN_0
+                (direction INPUT)
+                (designator "1")
+                (property (rename Pin_ID "Pin ID") (string "VIN"))
+                (property (rename Pin_Type "Pin Type") (string "POWER"))
+              )
+              (symbol
+                (boundingBox (rectangle (pt 0 0) (pt 1000000 1000000)))
+                (portImplementation
+                  (name VIN_0
+                    (display
+                      (figureGroupOverride LABEL (textHeight 100000) (visible (false)))
+                      (justify CENTERRIGHT)
+                      (orientation R0)
+                      (origin (pt -250000 0))
+                    )
+                  )
+                  (connectLocation (figure GRAPHICS (dot (pt 0 0))))
+                  (figure (figureGroupOverride PIN) (path (pointList (pt 500000 0) (pt 0 0))))
+                  (propertyDisplay Pin_ID
+                    (display
+                      (figureGroupOverride ATTRIBUTE (visible (true)) (userData visibleName (false)))
+                      (justify CENTERLEFT)
+                      (orientation R0)
+                      (origin (pt 750000 0))
+                    )
+                  )
+                  (keywordDisplay designator
+                    (display
+                      (figureGroupOverride ATTRIBUTE (visible (true)))
+                      (justify LOWERRIGHT)
+                      (orientation R0)
+                      (origin (pt 250000 0))
+                    )
+                  )
+                  (propertyDisplay Pin_Type
+                    (display
+                      (figureGroupOverride ATTRIBUTE (textHeight 254000) (visible (false)) (userData visibleName (false)))
+                      (justify UPPERLEFT)
+                      (orientation R0)
+                      (origin (pt 0 0))
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+      (library Board
+        (edifLevel 0)
+        (technology (numberDefinition (scale 1 (e 1 -8) (unit DISTANCE))))
+        (cell (rename SCH "Schematic")
+          (cellType GENERIC)
+          (view SCHVIEW
+            (viewType SCHEMATIC)
+            (interface (port VCC))
+            (contents
+              (page (rename P1 "1")
+                (pageSize (rectangle (pt 0 0) (pt 50000000 30000000)))
+                (instance (rename I1 "$1I1")
+                  (viewRef ICVIEW (cellRef IC (libraryRef Lib)))
+                  (transform (orientation R0) (origin (pt 10000000 20000000)))
+                  (portInstance VIN_0 (designator (stringDisplay "1")))
+                  (designator (stringDisplay "U1"))
+                )
+              )
+            )
+          )
+        )
+      )
+      (design x (cellRef (rename SCH "Schematic") (libraryRef Board)))
+    )`;
+    const parsed = loadSchematicDesign({ name: 'pins.eds', data: enc(WITH_PIN_ATTRIBUTES) });
+    const symbol = parsed.schematic.defs[0]!.symbols.find(item => item.refDefault === 'U1')!;
+    const pin = symbol.pins.find(item => item.number === '1')!;
+    expect(pin).toMatchObject({ name: 'VIN_0', showName: false, nameSize: 1, numberSize: 3.5 });
+    expect(pin.showNumber).not.toBe(false);
+    expect(pin.texts).toEqual([{ name: 'Pin ID', text: 'VIN', at: { x: 107.5, y: 100 }, angle: 0, anchor: 'start', size: 3.5 }]);
+  });
+
   it('rejects malformed or unsupported EDIF with a structured error naming the format', () => {
     const failure = (text: string) => { try { parseSchematic({ name: 'bad.eds', data: enc(text) }); } catch (error) { return error as SchematicError; } throw new Error('expected failure'); };
     expect(failure('(edif x (edifVersion 1 0 0))')).toMatchObject({ code: 'UNSUPPORTED_VARIANT', format: 'edif' });
