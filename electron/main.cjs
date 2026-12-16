@@ -88,9 +88,6 @@ function getEgress() {
       // Read at the moment of each request from the committed settings, so a switch that was just turned off holds at once.
       isEnabled: (setting) => config.settings[setting] === true,
     });
-    layer.register(updates.FEATURE);
-    layer.register(support.FEATURE);
-    if (bugReports.CONFIG.enabled === true) layer.register(bugReports.featureFor({ flavour: bugReportFlavour }));
     egress = layer;
   }
   return egress;

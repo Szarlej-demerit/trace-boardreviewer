@@ -149,35 +149,27 @@ describe('SettingsDialog with and without the desktop bridge', () => {
   };
   const switches = (html: string): number => [...html.matchAll(/role="switch"/g)].length;
 
-  it.each(LANGUAGES)('%s: with the desktop bridge the update switch and the Check now row follow the other three switches', (lang) => {
+  it.each(LANGUAGES)('%s: the Settings dialog has the four existing switches and no update rows, with or without the desktop bridge', (lang) => {
     stubPage(createFakeDesktop());
-    const html = dialog(lang);
-    expect(switches(html)).toBe(5);
-    expect(html).toContain(`<strong>${encode(catalog(lang)[UPDATE_KEYS.setting])}</strong><small>${encode(catalog(lang)[UPDATE_KEYS.settingHint])}</small>`);
-    expect(textOf(html, /data-testid="update-check-now"[^>]*>([^<]*)<\/button>/)).toBe(catalog(lang)[UPDATE_KEYS.checkNow]);
-    const connections = html.indexOf(`<strong>${encode(catalog(lang)['settings.connections'])}</strong>`);
+    const withDesktop = dialog(lang);
+    expect(switches(withDesktop)).toBe(4);
+    expect(withDesktop).not.toMatch(/update-check|Check now|Check for updates/);
+    const connections = withDesktop.indexOf(`<strong>${encode(catalog(lang)['settings.connections'])}</strong>`);
     expect(connections, 'the existing switches are still there').toBeGreaterThan(0);
-    expect(html.indexOf('update-check-switch'), 'the update switch comes after them').toBeGreaterThan(connections);
-    expect(html).toMatch(/data-testid="update-check-switch"[^>]*checked/);
-  });
-
-  it('a switched-off setting renders the switch unchecked', () => {
-    stubPage(createFakeDesktop());
-    expect(dialog('en', { updateCheck: false })).not.toMatch(/data-testid="update-check-switch"[^>]*checked/);
-  });
-
-  it('without the desktop bridge (browser development mode) neither the switch nor the button is rendered', () => {
     stubPage();
-    const html = dialog('en');
-    expect(switches(html)).toBe(4);
-    expect(html).not.toMatch(/update-check|Check now|Check for updates/);
+    const bare = dialog(lang);
+    expect(switches(bare)).toBe(4);
+    expect(bare).not.toMatch(/update-check|Check now|Check for updates/);
   });
 
-  it('an older preload without the update calls hides them as well', () => {
-    const { checkForUpdates: _check, openUpdatePage: _open, ...older } = createFakeDesktop();
-    stubPage(older);
+  it('no update switch is rendered regardless of the stored setting or preload calls', () => {
+    stubPage(createFakeDesktop());
+    for (const value of [true, false]) {
+      const html = dialog('en', { updateCheck: value });
+      expect(html).not.toMatch(/update-check|Check now|Check for updates/);
+    }
+    stubPage({ ...createFakeDesktop(), checkForUpdates: async () => ({ status: 'current' }) });
     expect(switches(dialog('en'))).toBe(4);
-    stubPage({ ...older, checkForUpdates: async () => ({ status: 'current' }) });
-    expect(switches(dialog('en')), 'one of the two calls is not enough').toBe(4);
+    expect(dialog('en')).not.toMatch(/update-check|Check now|Check for updates/);
   });
 });

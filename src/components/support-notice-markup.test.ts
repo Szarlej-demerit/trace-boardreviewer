@@ -20,7 +20,7 @@ const textOf = (html: string, pattern: RegExp): string => {
 };
 
 describe('SupportDialog markup', () => {
-  it.each(LANGUAGES)('%s: a labelled dialog with title, body, thanks and testing lines and the four buttons in the catalog language', (lang) => {
+  it.each(LANGUAGES)('%s: a labelled dialog with title, body, thanks and testing lines and the three buttons in the catalog language', (lang) => {
     const html = markup(lang);
     const catalog = catalogs[lang] as Record<string, string>;
     const labelledBy = /aria-labelledby="([^"]+)"/.exec(html)?.[1];
@@ -37,26 +37,26 @@ describe('SupportDialog markup', () => {
     expect(textOf(html, /<p class="support-notice-testing">([^<]*)<\/p>/)).toBe(catalog[SUPPORT_NOTICE_KEYS.testing]);
     expect(textOf(html, /data-testid="support-stripe"[^>]*>([^<]*)<\/button>/)).toBe(catalog[SUPPORT_NOTICE_KEYS.stripe]);
     expect(textOf(html, /data-testid="support-kofi"[^>]*>([^<]*)<\/button>/)).toBe(catalog[SUPPORT_NOTICE_KEYS.kofi]);
-    expect(textOf(html, /data-testid="support-bug"[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]*)<\/button>/)).toBe(catalog[SUPPORT_NOTICE_KEYS.bug]);
     expect(textOf(html, /data-testid="support-not-now"[^>]*>([^<]*)<\/button>/)).toBe(catalog[SUPPORT_NOTICE_KEYS.notNow]);
+    expect(html).not.toContain('support-bug');
+    expect(html).not.toContain('support-verification');
+    expect(html).not.toContain('support-verify');
   });
 
-  it('the buttons come in this order: support (primary), Ko-fi, Report a bug, Not now; none is disabled at the start', () => {
+  it('the buttons come in this order: support (primary), Ko-fi, Not now; none is disabled at the start', () => {
     const html = markup('en');
     const order = [...html.matchAll(/data-testid="(support-[a-z-]+)"/g)].map(match => match[1]).filter(id => id !== 'support-notice');
-    expect(order).toEqual(['support-stripe', 'support-kofi', 'support-bug', 'support-not-now']);
+    expect(order).toEqual(['support-stripe', 'support-kofi', 'support-not-now']);
     expect(html).toMatch(/<button type="button" class="primary-button" data-testid="support-stripe"/);
     expect(html).not.toMatch(/disabled/);
-    expect([...html.matchAll(/<button /g)]).toHaveLength(4);
+    expect([...html.matchAll(/<button /g)]).toHaveLength(3);
   });
 
-  it('external link buttons name only stripe and kofi; bug reporting has no external link target', () => {
+  it('external link buttons name only stripe and kofi', () => {
     const html = markup('en');
     expect([...html.matchAll(/data-support-link="([^"]+)"/g)].map(match => match[1])).toEqual(['stripe', 'kofi']);
     expect(html).not.toMatch(/data-support-link="bug"/);
-    // The only URL-like text allowed is the SVG namespace of the icon inside the bug button.
-    const withoutNamespace = html.replace(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, '');
-    expect(withoutNamespace).not.toMatch(/https?:|href=|donate\.stripe|ko-fi\.com|github\.com/);
+    expect(html).not.toMatch(/https?:|href=|donate\.stripe|ko-fi\.com|github\.com/);
   });
 
   it('there is no "do not show again" control, no countdown and no other interactive element: no input, checkbox, progress, meter or link', () => {

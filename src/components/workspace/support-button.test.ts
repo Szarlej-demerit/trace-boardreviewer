@@ -18,7 +18,7 @@ const noop = (): void => undefined;
 const topBar = (lang: Language, over: Partial<TopBarProps> = {}): string => renderToStaticMarkup(createElement(TopBar, {
   t: createTranslator(lang), hasBoard: false, boardName: '', format: '', fileName: '', filePath: '', componentCount: 0, layoutName: '', activeTab: 'board', splitEnabled: false,
   documentCount: 0, schematicCount: 0, focusLayout: false, leftOpen: false, rightOpen: false, maximized: false, desktop: undefined,
-  onTab: noop, onSplit: noop, onOpen: noop, onHome: noop, onToggleFocus: noop, onSettings: noop, onPanels: noop, onReportBug: noop, onSupport: noop, ...over,
+  onTab: noop, onSplit: noop, onOpen: noop, onHome: noop, onToggleFocus: noop, onSettings: noop, onPanels: noop, onSupport: noop, ...over,
 }));
 const decode = (html: string): string => html.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const buttonTag = (html: string, testId: string): string => {
@@ -49,13 +49,13 @@ describe('support button markup', () => {
     expect(body.replace(/<svg\b[\s\S]*<\/svg>/, ''), 'the icon is the only content').toBe('');
   });
 
-  it('the label is "Support TRACE" in English and the button sits next to the bug button, before it, in the same group', () => {
+  it('the label is "Support TRACE" in English and the button sits before the language and settings buttons in the same group', () => {
     const html = topBar('en');
     expect(attribute(buttonTag(html, 'support-button'), 'aria-label')).toBe('Support TRACE');
     const order = [...html.matchAll(/data-testid="([a-z-]+)"/g)].map((match) => match[1]);
-    expect(order).toEqual(['open-board', 'support-button', 'report-bug-button', 'language-button', 'settings-button']);
+    expect(order).toEqual(['open-board', 'support-button', 'language-button', 'settings-button']);
     expect(html.indexOf('data-testid="support-button"')).toBeGreaterThan(html.indexOf('class="header-actions"'));
-    expect(attribute(buttonTag(html, 'report-bug-button'), 'aria-label')).toBe((catalogs.en as Record<string, string>)['support.bug']);
+    expect(html).not.toContain('report-bug-button');
   });
 
   it('it is there with and without a board, in both layouts, and the markup names no URL (the main process holds the address)', () => {
@@ -69,13 +69,14 @@ describe('support button markup', () => {
 
   it('every other top bar button keeps its label (the new one is an addition, nothing moved or lost)', () => {
     const html = topBar('en', { hasBoard: true, boardName: 'B', format: 'GENCAD 1.4', componentCount: 3, layoutName: 'Workshop' });
-    for (const id of ['split-toggle', 'toggle-left', 'toggle-right', 'open-board', 'focus-toggle', 'report-bug-button', 'language-button', 'settings-button']) expect(html, id).toContain(`data-testid="${id}"`);
+    for (const id of ['split-toggle', 'toggle-left', 'toggle-right', 'open-board', 'focus-toggle', 'language-button', 'settings-button']) expect(html, id).toContain(`data-testid="${id}"`);
+    expect(html).not.toContain('data-testid="report-bug-button"');
   });
 
-  it.each(LANGUAGES)('%s: verified support hides the heart without hiding the bug report or settings', language => {
+  it.each(LANGUAGES)('%s: verified support hides the heart without hiding settings', language => {
     const html = topBar(language, { supportHidden: true });
     expect(html).not.toContain('data-testid="support-button"');
-    expect(html).toContain('data-testid="report-bug-button"');
+    expect(html).not.toContain('data-testid="report-bug-button"');
     expect(html).toContain('data-testid="settings-button"');
   });
 });

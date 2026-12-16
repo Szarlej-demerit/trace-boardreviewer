@@ -1,4 +1,4 @@
-import { Bug, CircuitBoard, Database, SquareSplitHorizontal, Copy, FileBox, FolderOpen, Heart, Languages, Maximize2, Minus, PanelLeft, PanelRight, Settings2, Square, X } from 'lucide-react';
+import { CircuitBoard, Database, SquareSplitHorizontal, Copy, FileBox, FolderOpen, Heart, Languages, Maximize2, Minus, PanelLeft, PanelRight, Settings2, Square, X } from 'lucide-react';
 import { memo, useRef, type KeyboardEvent } from 'react';
 import type { WorkspaceTab } from '../../lib/documents';
 import type { MessageKey, Translator } from '../../lib/i18n';
@@ -18,8 +18,6 @@ export interface TopBarProps {
   activeTab: WorkspaceTab; splitEnabled: boolean; documentCount: number; schematicCount: number;
   focusLayout: boolean; leftOpen: boolean; rightOpen: boolean; maximized: boolean; desktop: TraceDesktop | undefined;
   onTab(tab: WorkspaceTab): void; onSplit(): void; onOpen(): void; onHome(): void; onToggleFocus(): void; onSettings(focus?: string): void; onPanels(which: 'left' | 'right'): void;
-  /** Opens the local in-app bug report form. */
-  onReportBug(): void;
   /** Opens the skippable support dialog (the heart button). */
   onSupport(): void;
   supportHidden?: boolean;
@@ -57,7 +55,6 @@ export const TopBar = memo(function TopBar(p: TopBarProps) {
       <button type="button" className="open-button" data-testid="open-board" onClick={p.onOpen} title={`${t('header.openTitle')} · ${mod} + O`}><FolderOpen size={16} /><span>{t('header.open')}</span></button>
       {p.hasBoard && <Tool label={t(p.focusLayout ? 'header.workshopMode' : 'header.focusMode')} shortcut={`${mod} + ${p.focusLayout ? '1' : '2'}`} testId="focus-toggle" active={p.focusLayout} onClick={p.onToggleFocus}>{p.focusLayout ? <PanelLeft size={18} /> : <Maximize2 size={18} />}</Tool>}
       {!p.supportHidden && <Tool label={t(SUPPORT_BUTTON_KEY)} testId="support-button" className="support-heart" onClick={p.onSupport}><Heart size={17} /></Tool>}
-      <Tool label={t('support.bug')} testId="report-bug-button" onClick={p.onReportBug}><Bug size={17} /></Tool>
       <Tool label={t('settings.language')} testId="language-button" onClick={() => p.onSettings('#language-select')}><Languages size={17} /></Tool>
       <Tool label={t('header.settings')} testId="settings-button" onClick={() => p.onSettings()}><Settings2 size={17} /></Tool>
     </div>

@@ -46,17 +46,20 @@ describe('bug report native scenario (Windows-hosted, no receiver)', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('S3 an import that arrives while the report is open keeps the form; other dialogs close as before', () => {
+  it('S3 the shell no longer hosts the bug report form and dialogs close on a board change', () => {
     expect(shouldPreserveBugReportOnBoardChange('bug-report')).toBe(true);
     expect(shouldPreserveBugReportOnBoardChange('settings')).toBe(false);
     expect(shouldPreserveBugReportOnBoardChange(null)).toBe(false);
-    expect(source('src/components/workspace/Shell.tsx')).toMatch(/if \(!shouldPreserveBugReportOnBoardChange\(modalRef\.current\)\) setModal\(null\);/);
+    const shell = source('src/components/workspace/Shell.tsx');
+    expect(shell).not.toContain('shouldPreserveBugReportOnBoardChange');
+    expect(shell).not.toContain('BugReportDialog');
+    expect(shell).toContain('setModal(null); setNoteTarget(null);');
   });
 
-  it('S4 the support notice bug button opens the local form, not an external link', () => {
+  it('S4 the support notice no longer has a bug report button', () => {
     const notice = source('src/components/SupportNotice.tsx');
-    expect(notice).toMatch(/const reportBug = \(\) => \{ onClose\(\); window\.setTimeout\(\(\) => onReportBug\?\.\(\), 0\); \};/);
-    expect(notice).toContain('data-testid="support-bug" onClick={reportBug}');
+    expect(notice).not.toContain('reportBug');
+    expect(notice).not.toContain('support-bug');
   });
 
   it('S5 no bug-report code path hands data to the operating system or a browser', () => {

@@ -10,14 +10,9 @@ import { unresolvedNotes } from '../../lib/note-keys';
 import type { NoteSubject } from '../../lib/note-keys';
 import SupportNotice from '../SupportNotice';
 import { errorNoticeOpen } from '../../lib/support-notice';
-import BugReportDialog from '../BugReportDialog';
-import { shouldPreserveBugReportOnBoardChange } from '../../app/bug-report-session';
 import { noticeLifetimeMs } from '../../app/notice-lifetime';
-import UpdateNotice from '../UpdateNotice';
 import ConfigNotice from '../ConfigNotice';
 import { useSupportStatus } from '../../lib/support-status';
-import { UPDATE_OPEN_FAILED_KEY } from '../../lib/update-check';
-import type { UpdateAnswer } from '../../lib/update-check';
 import type { BoardCamera } from '../board-camera';
 import { parseBoardCamera } from '../board-camera';
 import type { ViewerCamera, ViewerRotation } from '../viewer-contracts';
@@ -54,7 +49,7 @@ import './workspace.css';
 
 const isBoardName = (name: string) => { const dot = name.lastIndexOf('.'); return dot >= 0 && SUPPORTED_EXTENSIONS.includes(name.slice(dot).toLowerCase()); };
 const NARROW_PANE = 760, AUTO_COLLAPSE_WIDTH = 1280;
-type ModalName = 'settings' | 'help' | 'diagnostic' | 'recents' | 'info' | 'export' | 'link' | 'notes' | 'devices' | 'bug-report' | null;
+type ModalName = 'settings' | 'help' | 'diagnostic' | 'recents' | 'info' | 'export' | 'link' | 'notes' | 'devices' | null;
 const NO_ALIASES: WorkspaceAliases = { refs: {}, nets: {} };
 interface LocalToast { id: number; kind: 'info' | 'success' | 'error'; message: Message }
 
@@ -74,22 +69,12 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
     setTimeout(() => setLocalToasts(list => list.filter(toast => toast.id !== id)), error ? 7500 : 3000);
   }, []);
   const { settings, settingsRef, update, ready, theme, language, t, fmt, text } = useSettings(notify);
-  // The update strip appears only once the support notice is closed (or was never shown), so the two never compete for attention.
+  // The key dialog waits until the support notice is out of the way (or never shown), so the two never compete for attention.
   const [supportSettled, setSupportSettled] = useState(false);
   const onSupportSettled = useCallback(() => setSupportSettled(true), []);
   const onSupportShown = useCallback(() => setSupportSettled(false), []);
   const support = useSupportStatus(desktop);
   const [supportRequested, setSupportRequested] = useState(0);
-  const onUpdateOpenFailed = useCallback(() => notify({ key: UPDATE_OPEN_FAILED_KEY }, true), [notify]);
-  // The first-start question: yes or no sets the check and marks the question asked; skip only marks it asked (the check stays off).
-  const onUpdateAnswer = useCallback((answer: UpdateAnswer) => update(answer === 'skip' ? { updateCheckAsked: true } : { updateCheck: answer === 'on', updateCheckAsked: true }), [update]);
-  const [reportSurface, setReportSurface] = useState<'welcome' | 'board' | 'documents' | 'schematic' | 'settings' | 'other'>('welcome');
-  // Both report entry points open the same local form. Capture the view when it opens, before any later import changes the workspace.
-  const reportBug = useCallback(() => {
-    const surface = !stateRef.current.board ? 'welcome' : stateRef.current.activeTab === 'documents' ? 'documents' : stateRef.current.activeTab === 'schematic' ? 'schematic' : 'board';
-    setReportSurface(surface);
-    setModal('bug-report');
-  }, []);
   // The heart opens the optional reminder so a returning supporter can verify a payment.
   const openSupportPage = useCallback(() => setSupportRequested(value => value + 1), []);
   const copy = useCallback((value: string) => { navigator.clipboard.writeText(value).then(() => notify({ key: 'toast.copied' }), () => notify({ key: 'toast.clipboardUnavailable' }, true)); }, [notify]);
@@ -114,7 +99,6 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   }, []);
   const [viewCommand, setViewCommand] = useState<(ViewCommand & { automatic?: boolean }) | null>(null);
   const [modal, setModal] = useState<ModalName>(null);
-  const modalRef = useRef(modal); modalRef.current = modal;
   const [noteTarget, setNoteTarget] = useState<NoteSubject | null>(null);
   const [dragging, setDragging] = useState(false);
   const [recentSelections, setRecentSelections] = useState<string[]>([]);
@@ -184,7 +168,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   // --- board lifecycle effects ---
   useEffect(() => {
     if (restoredBoard.current !== board) setSide('top');
-    setMeasure(false); setNetVisible(true); setRecentSelections([]); setLayerVisibility({ components: { top: true, bottom: true }, copper: {}, silkscreen: {} }); if (!shouldPreserveBugReportOnBoardChange(modalRef.current)) setModal(null); setNoteTarget(null);
+    setMeasure(false); setNetVisible(true); setRecentSelections([]); setLayerVisibility({ components: { top: true, bottom: true }, copper: {}, silkscreen: {} }); setModal(null); setNoteTarget(null);
     // The initial fit is automatic (never persisted) and is skipped when this board already has a stored view.
     if (state.boardKey && !boardCameraRef.current) setViewCommand({ type: 'fit', nonce: ++commandCounter.current, automatic: true });
   }, [state.boardKey, command]);
@@ -300,7 +284,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
       const ctx = keyCtx.current;
       const target = event.target as HTMLElement;
       const result = resolveShortcut(event, {
-        modal: !!ctx.modal, modalGuard: ctx.modal === 'bug-report', note: !!ctx.noteTarget, keyRequest: ctx.keyRequest, hasBoard: ctx.hasBoard, boardVisible: ctx.boardVisible,
+        modal: !!ctx.modal, note: !!ctx.noteTarget, keyRequest: ctx.keyRequest, hasBoard: ctx.hasBoard, boardVisible: ctx.boardVisible,
         editable: !!target.matches?.('input, textarea, select, [contenteditable]'), viewer: !!target.closest?.('.pdfv, .schv, .imgv'), pdf: !!target.closest?.('.pdfv'),
       });
       if (!result) return;
@@ -382,9 +366,8 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
       <input ref={docInput} className="hidden-input" type="file" multiple aria-label={t('documents.attachDocuments')} data-testid="document-file-input" onChange={e => pickedFiles(e.target, files => actions.attachFiles(files))} />
       <Probe id="shell"><TopBar t={t} hasBoard={!!board} boardName={board?.name || t('board.unnamed')} format={board?.format ?? ''} fileName={state.import.file?.name ?? ''} filePath={state.import.file?.path ?? ''} componentCount={counts.components} layoutName={layoutName}
         activeTab={activeTab} splitEnabled={split.enabled} documentCount={documents.length} schematicCount={documents.filter(d => d.record.kind === 'schematic').length} focusLayout={focusLayout} leftOpen={panels.left} rightOpen={panels.right} maximized={maximized} desktop={desktop}
-        onTab={onTab} onSplit={toggleSplit} onOpen={open} onHome={onHome} onToggleFocus={onToggleFocus} onSettings={openSettings} onPanels={onPanels} onReportBug={reportBug} onSupport={openSupportPage} onDevices={deviceDatabaseVisible(desktop?.qaDeviceDatabase) ? () => setModal('devices') : undefined} supportHidden={!support.ready || support.active} /></Probe>
+        onTab={onTab} onSplit={toggleSplit} onOpen={open} onHome={onHome} onToggleFocus={onToggleFocus} onSettings={openSettings} onPanels={onPanels} onSupport={openSupportPage} onDevices={deviceDatabaseVisible(desktop?.qaDeviceDatabase) ? () => setModal('devices') : undefined} supportHidden={!support.ready || support.active} /></Probe>
       <ConfigNotice t={t} />
-      <UpdateNotice enabled={settings.updateCheck} asked={settings.updateCheckAsked} ready={ready} after={supportSettled} t={t} onOpenFailed={onUpdateOpenFailed} onAnswer={onUpdateAnswer} />
       {board ? <>
         <div className="workspace" data-left={!focusLayout && panels.left ? 'open' : 'closed'} data-right={!focusLayout && panels.right ? 'open' : 'closed'} data-split={split.enabled} data-tab={activeTab}>
           {!focusLayout && panels.left && <Probe id="left"><SearchPanel api={api} side={side} allSides={allSides} onAllSides={setAllSides} onRecents={() => setModal('recents')} layerVisibility={layerVisibility} onToggleLayer={toggleLayer} inputRef={searchRef} onActivated={onSearchActivated} /></Probe>}
@@ -396,7 +379,6 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
 
       {modal === 'settings' && <SettingsDialog settings={settings} onUpdate={update} onClose={closeModal} initialFocus={settingsFocus.current} />}
       {modal === 'help' && <HelpDialog onClose={closeModal} onDiagnostic={() => setModal('diagnostic')} />}
-      {modal === 'bug-report' && <BugReportDialog t={t} desktop={desktop} surface={reportSurface} lastImport={state.import.reportContext ?? null} onClose={closeModal} />}
       {modal === 'diagnostic' && <DiagnosticDialog onClose={closeModal} />}
       {modal === 'recents' && <RecentsDialog recents={state.import.recents} onOpenRecent={path => { setModal(null); void actions.openRecent(path); }} onOpenOther={() => { setModal(null); open(); }} onClose={closeModal} />}
       {modal === 'info' && board && <InfoDialog board={board} onClose={closeModal} />}
@@ -405,8 +387,8 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
       {modal === 'devices' && <DevicesDialog t={t} port={devicePort} onClose={closeModal} />}
       {modal === 'link' && <LinkDialog api={api} aliases={aliases} onCreate={createAlias} onRemove={removeAlias} onClose={closeModal} />}
       {noteTarget && <NoteDialog key={noteEditorKey(state.boardKey, noteTarget)} api={api} target={noteTarget} onClose={closeNote} />}
-      <SupportNotice ready={ready && support.ready} suppressed={support.active} requested={supportRequested} automatic={settings.supportNotice} blocked={!!modal || !!noteTarget || !!state.import.keyRequest || state.import.phase !== 'idle'} errorOpen={errorNotice} t={t} onShown={onSupportShown} onSettled={onSupportSettled} onVerified={support.verified} onReportBug={reportBug} />
-      {/* Like the update strip, the key dialog waits for the support notice: shown on top of it, its Esc cancelled the key request instead of skipping the notice (H3-03). The request itself stays pending in the core. */}
+      <SupportNotice ready={ready && support.ready} suppressed={support.active} requested={supportRequested} automatic={settings.supportNotice} blocked={!!modal || !!noteTarget || !!state.import.keyRequest || state.import.phase !== 'idle'} errorOpen={errorNotice} t={t} onShown={onSupportShown} onSettled={onSupportSettled} />
+      {/* The key dialog waits for the support notice: shown on top of it, its Esc cancelled the key request instead of skipping the notice (H3-03). The request itself stays pending in the core. */}
       {supportSettled && state.import.keyRequest && <KeyDialog key={state.import.keyRequest.fileName + state.import.keyRequest.code} request={state.import.keyRequest} onSubmit={value => actions.submitKey(value)} onCancel={() => actions.cancelKeyRequest()} />}
       {toasts.length > 0 && <div className="wsp-toasts" aria-live="polite">{toasts.map(toast => <div key={toast.id} className={'toast' + (toast.kind === 'error' ? ' error' : '')} role={toast.kind === 'error' ? 'alert' : 'status'} data-testid="toast">
         {toast.kind === 'error' ? <AlertCircle size={17} /> : <Check size={17} />}<span>{text(toast.message)}</span>
