@@ -1,0 +1,1 @@
+- Clicking copper on the board (tracks, arcs, pads or pours) now selects that copper's net and cross-highlights the same net in the schematic; when visible copper layers overlap, the topmost layer wins. The pointer changes to a finger over selectable copper, like over a component, and shows the net name.

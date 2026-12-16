@@ -31,13 +31,14 @@ export interface BoardPaneProps {
   onEditNote(): void;
   onSelectComponent(id: string | null): void;
   onSelectPin(id: string): void;
+  onSelectNet(name: string | null): void;
   onLocate(id: string): void;
   onSearchActivated(row: SearchRow): void;
 }
 
 /** The board canvas with its overlays. Pointer-rate values (zoom, rotation, measurement) come from the status store, so this pane never re-renders for them. */
 export function BoardPane(props: BoardPaneProps) {
-  const { api, side, onSide, netVisible, onNetVisible, measure, onMeasure, viewCommand, command, initialCamera, onCameraRestore, onCameraChange, settings, onSettings, layerVisibility, highlightedLayer, theme, focusLayout, searchRef, recentSelections, hasNote, onEditNote, onSelectComponent, onSelectPin, onLocate, onSearchActivated } = props;
+  const { api, side, onSide, netVisible, onNetVisible, measure, onMeasure, viewCommand, command, initialCamera, onCameraRestore, onCameraChange, settings, onSettings, layerVisibility, highlightedLayer, theme, focusLayout, searchRef, recentSelections, hasNote, onEditNote, onSelectComponent, onSelectPin, onSelectNet, onLocate, onSearchActivated } = props;
   const { t, fmt, language } = useUi();
   const { state, statusStore } = api;
   const board = state.board!;
@@ -45,7 +46,7 @@ export function BoardPane(props: BoardPaneProps) {
   const { selection } = state;
   return <main className="canvas-pane" aria-label={t('canvas.region')} data-testid="board-pane">
     <BoardCanvas board={board} index={index} side={side} selectedComponentId={selection.componentId} selectedPinId={selection.pinId} selectedNet={netVisible ? selection.net : null} showLabels={settings.showLabels} showConnections={settings.showConnections} layerVisibility={layerVisibility} highlightedLayer={highlightedLayer}
-      measureMode={measure} viewCommand={viewCommand} initialCamera={initialCamera} onCameraRestore={onCameraRestore} onCameraChange={onCameraChange} theme={theme} motion={settings.motion} language={language} onSelectComponent={onSelectComponent} onSelectPin={onSelectPin} onStatusChange={statusStore.publish} />
+      measureMode={measure} viewCommand={viewCommand} initialCamera={initialCamera} onCameraRestore={onCameraRestore} onCameraChange={onCameraChange} theme={theme} motion={settings.motion} language={language} onSelectComponent={onSelectComponent} onSelectPin={onSelectPin} onSelectNet={onSelectNet} onStatusChange={statusStore.publish} />
     <div className="canvas-top"><div className="side-switch" aria-label={t('canvas.sideSwitch')}><button type="button" aria-pressed={side === 'top'} data-testid="side-top" onClick={() => onSide('top')}><Layers2 size={15} />{t('side.top')}</button><button type="button" aria-pressed={side === 'bottom'} data-testid="side-bottom" onClick={() => onSide('bottom')}>{t('side.bottom')}</button><button type="button" aria-pressed={side === 'all'} data-testid="side-all" onClick={() => onSide('all')}>{t('side.all')}</button></div>
       <div className="canvas-meta"><span data-testid="side-label">{t(side === 'top' ? 'canvas.sideLabelTop' : side === 'bottom' ? 'canvas.sideLabelBottom' : 'side.all')}</span><LiveRotation store={statusStore} /><span>2D</span></div></div>
     {focusLayout && <FocusSearch api={api} inputRef={searchRef} onActivated={onSearchActivated} />}

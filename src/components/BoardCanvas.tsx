@@ -9,6 +9,7 @@ import type { BoardIndex } from '../lib/board-index';
 import { cameraToView, sameCamera, viewShowsBoard, viewToCamera } from './board-camera';
 import type { BoardCamera } from './board-camera';
 import { hitTestBoard } from './board-hit-test';
+import { hitTestCopper } from './board-copper-hit';
 import { bindCanvasRecovery } from './board-canvas-recovery';
 import type { CanvasRecovery } from './board-canvas-recovery';
 import { BOARD_PALETTES } from './board-palette';
@@ -60,6 +61,7 @@ export interface BoardCanvasProps {
   onRender?(stats: RenderStats): void;
   onSelectComponent(id: string | null): void;
   onSelectPin(id: string): void;
+  onSelectNet(name: string): void;
   onStatusChange?(status: CanvasStatus): void;
 }
 
@@ -141,6 +143,7 @@ function BoardCanvas(props: BoardCanvasProps) {
   const wheelInteractingRef = useRef(false);
   const wheelIdleTimerRef = useRef<number | null>(null);
   const [hover, setHover] = useState<HoverTarget | null>(null);
+  const [copperHover, setCopperHover] = useState<{ net: string; screen: Point2 } | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const scene = useMemo(() => buildBoardScene(props.board, props.index ?? boardIndexOf(props.board)), [props.board, props.index]);
@@ -162,6 +165,7 @@ function BoardCanvas(props: BoardCanvasProps) {
   const clearHover = useCallback(() => {
     lastHoverKeyRef.current = '';
     setHover(null);
+    setCopperHover(null);
   }, []);
 
   const requestOverlay = useCallback(() => {
@@ -619,6 +623,16 @@ function BoardCanvas(props: BoardCanvasProps) {
     return target ? { ...target, screen } : null;
   };
 
+  const copperAt = (screen: Point2): string | null => {
+    const copper = propsRef.current.board.copper;
+    if (!copper) return null;
+    const pane = inputPane(screen);
+    const point = canvasToBoard(pane, screen);
+    const highlightedCopper = pane.side === 'all' && propsRef.current.highlightedLayer?.kind === 'copper' ? propsRef.current.highlightedLayer.id : undefined;
+    const hit = hitTestCopper(copper, point, pane.view.scale, { side: pane.side, layerVisibility: propsRef.current.layerVisibility?.copper, topLayer: highlightedCopper });
+    return hit && hit.net ? hit.net : null;
+  };
+
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0 && event.button !== 1) return;
     event.preventDefault();
@@ -646,8 +660,13 @@ function BoardCanvas(props: BoardCanvasProps) {
       drag.last = screen;
     } else if (!props.measureMode) {
       const target = hitTest(screen);
-      const key = target ? `${target.component.id}:${target.pin?.id ?? ''}` : '';
-      if (key !== lastHoverKeyRef.current) { lastHoverKeyRef.current = key; setHover(target); }
+      const copperNet = target ? null : copperAt(screen);
+      const key = target ? `${target.component.id}:${target.pin?.id ?? ''}` : copperNet ? `copper:${copperNet}` : '';
+      if (key !== lastHoverKeyRef.current) {
+        lastHoverKeyRef.current = key;
+        setHover(target);
+        setCopperHover(!target && copperNet ? { net: copperNet, screen } : null);
+      }
     }
     cursorRef.current = canvasToBoard(inputPane(screen), screen);
     if (props.measureMode && measurementRef.current.length === 1) requestOverlay();
@@ -677,7 +696,12 @@ function BoardCanvas(props: BoardCanvasProps) {
       } else {
         const target = hitTest(screen);
         if (target?.pin) props.onSelectPin(target.pin.id);
-        else props.onSelectComponent(target?.component.id ?? null);
+        else if (target?.component) props.onSelectComponent(target.component.id);
+        else {
+          const net = copperAt(screen);
+          if (net) props.onSelectNet(net);
+          else props.onSelectComponent(null);
+        }
       }
     }
     // Redraw the settled frame (labels return after a large-board drag).
@@ -697,7 +721,7 @@ function BoardCanvas(props: BoardCanvasProps) {
         role="application"
         tabIndex={0}
         aria-label={t(props.side === 'bottom' ? (props.measureMode ? 'canvas.ariaBottomMeasure' : 'canvas.ariaBottomSelect') : (props.measureMode ? 'canvas.ariaTopMeasure' : 'canvas.ariaTopSelect'))}
-        style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: dragging ? 'grabbing' : props.measureMode ? 'crosshair' : hover ? 'pointer' : 'grab' }}
+        style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: dragging ? 'grabbing' : props.measureMode ? 'crosshair' : hover || copperHover ? 'pointer' : 'grab' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -720,6 +744,17 @@ function BoardCanvas(props: BoardCanvasProps) {
         }}
       />
       <canvas ref={overlayRef} className="board-canvas-overlay" aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', pointerEvents: 'none' }} />
+      {!hover && copperHover && !dragging && !props.measureMode && (
+        <div className="canvas-hover-card" style={{
+          position: 'absolute', left: clamp(copperHover.screen.x + 16, 12, Math.max(12, dimensionsRef.current.width - 220)),
+          top: clamp(copperHover.screen.y + 16, 12, Math.max(12, dimensionsRef.current.height - 66)),
+          maxWidth: 208, padding: '9px 12px', pointerEvents: 'none', border: `1px solid ${palette.boardLine}`,
+          borderRadius: 9, background: palette.card, boxShadow: '0 5px 20px #0003', color: palette.text,
+          fontSize: 11, lineHeight: 1.5, zIndex: 3,
+        }}>
+          <div style={{ fontFamily: "'IBM Plex Mono', Consolas, monospace", fontWeight: 600, color: palette.cyan }}>{copperHover.net}</div>
+        </div>
+      )}
       {hover && !dragging && !props.measureMode && (
         <div className="canvas-hover-card" style={{
           position: 'absolute', left: clamp(hover.screen.x + 16, 12, Math.max(12, dimensionsRef.current.width - 220)),

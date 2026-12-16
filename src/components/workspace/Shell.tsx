@@ -214,6 +214,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   // --- handlers (stable: they read the latest actions through the ref) ---
   const onSelectComponent = useCallback((id: string | null) => actionsRef.current.selectComponent(id, { origin: 'board' }), []);
   const onSelectPin = useCallback((id: string) => actionsRef.current.selectPin(id, { origin: 'board' }), []);
+  const onSelectNet = useCallback((name: string | null) => actionsRef.current.selectNet(name, 'board'), []);
   const onLocate = useCallback((id: string) => actionsRef.current.selectComponent(id, { center: true, origin: 'search' }), []);
   const closeModal = useCallback(() => setModal(null), []);
   const closeNote = useCallback(() => setNoteTarget(null), []);
@@ -351,7 +352,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
 
   const boardArea = board && <div className="wsp-board-area" data-floating={focusLayout && panels.right}>
     <BoardPane api={api} side={side} onSide={setSide} netVisible={netVisible} onNetVisible={setNetVisible} measure={measure} onMeasure={setMeasure} viewCommand={viewCommand} command={command} initialCamera={boardCamera} onCameraRestore={onCameraRestore} onCameraChange={onCameraChange}
-      settings={settings} onSettings={update} layerVisibility={layerVisibility} highlightedLayer={highlightedLayer} theme={theme} focusLayout={focusLayout} searchRef={searchRef} recentSelections={recentSelections} hasNote={hasNote} onEditNote={() => editNote()} onSelectComponent={onSelectComponent} onSelectPin={onSelectPin} onLocate={onLocate} onSearchActivated={onSearchActivated} />
+      settings={settings} onSettings={update} layerVisibility={layerVisibility} highlightedLayer={highlightedLayer} theme={theme} focusLayout={focusLayout} searchRef={searchRef} recentSelections={recentSelections} hasNote={hasNote} onEditNote={() => editNote()} onSelectComponent={onSelectComponent} onSelectPin={onSelectPin} onSelectNet={onSelectNet} onLocate={onLocate} onSearchActivated={onSearchActivated} />
     {focusLayout && panels.right && <Probe id="inspector"><Inspector api={api} floating activeDocumentId={bookmarkDocument} onLocate={() => command('center-selection')} onEditNote={editNote} onShowSchematic={showSchematic} onShowNet={showNet} onLink={openLink} onOpenHit={openHit} onOpenPage={openPage} /></Probe>}
   </div>;
   const schematicTab = <SchematicTab api={api} shownId={schematicShown} chrome={chrome} onPick={pickSchematic} onAttach={attach} onLink={openLink} />;
