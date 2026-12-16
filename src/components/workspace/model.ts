@@ -27,8 +27,8 @@ export function deriveSide(board: Board | null, selection: BoardSelectionState, 
  * Whether a go-to selection should move the board to the selected part or net. A board copper click selects the net
  * under the pointer already on screen, while schematic, document and search selections bring the board to the target.
  */
-export function focusesBoardSelection(selection: BoardSelectionState, origin: SelectionOrigin): boolean {
-  return !!selection.componentId || (!!selection.net && origin !== 'board');
+export function focusesBoardSelection(selection: BoardSelectionState, origin: SelectionOrigin, netZoom = true): boolean {
+  return !!selection.componentId || (netZoom && !!selection.net && origin !== 'board');
 }
 
 /** The shared index of the open board: the one the core publishes, or, for a state assembled by hand (mocks, tests), the same shared index of `board`. */

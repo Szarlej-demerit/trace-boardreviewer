@@ -35,6 +35,7 @@
   "tool.fit": "Fit board",
   "tool.rotate": "Rotate 90°",
   "tool.netHighlight": "Highlight net",
+  "tool.netZoom": "Zoom to net",
   "tool.measure": "Measure distance",
   "tool.labels": "Labels",
   "inspector.aria": "Component details",

@@ -35,6 +35,7 @@
   "tool.fit": "Celá doska",
   "tool.rotate": "Otočiť o 90°",
   "tool.netHighlight": "Zvýrazniť sieť",
+  "tool.netZoom": "Pribl??i? na sie?",
   "tool.measure": "Merať vzdialenosť",
   "tool.labels": "Popisky",
   "inspector.aria": "Podrobnosti o súčiastke",

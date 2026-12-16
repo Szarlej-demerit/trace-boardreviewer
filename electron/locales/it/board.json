@@ -35,6 +35,7 @@
   "tool.fit": "Adatta alla scheda",
   "tool.rotate": "Ruota di 90°",
   "tool.netHighlight": "Evidenzia net",
+  "tool.netZoom": "Zoom sul net",
   "tool.measure": "Misura distanza",
   "tool.labels": "Etichette",
   "inspector.aria": "Dettagli del componente",

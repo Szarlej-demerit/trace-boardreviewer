@@ -35,6 +35,7 @@
   "tool.fit": "Pokaż całą płytkę",
   "tool.rotate": "Obróć o 90°",
   "tool.netHighlight": "Podświetl sieć",
+  "tool.netZoom": "Powi?ksz do sieci",
   "tool.measure": "Zmierz odległość",
   "tool.labels": "Etykiety",
   "inspector.aria": "Szczegóły elementu",

@@ -35,6 +35,7 @@
   "tool.fit": "Carte entière",
   "tool.rotate": "Pivoter de 90°",
   "tool.netHighlight": "Surligner le réseau",
+  "tool.netZoom": "Zoomer sur le r?seau",
   "tool.measure": "Mesurer la distance",
   "tool.labels": "Étiquettes",
   "inspector.aria": "Détails du composant",

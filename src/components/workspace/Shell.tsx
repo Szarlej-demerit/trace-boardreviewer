@@ -72,6 +72,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   const [side, setSide] = useState<ViewSide>('top');
   const [allSides, setAllSides] = useState(false);
   const [netVisible, setNetVisible] = useState(true);
+  const [netZoom, setNetZoom] = useState(true);
   const [measure, setMeasure] = useState(false);
   const [layerVisibility, setLayerVisibility] = useState<BoardLayerVisibility>(() => ({ components: { top: true, bottom: true }, copper: {}, silkscreen: {} }));
   const [highlightedLayer, setHighlightedLayer] = useState<BoardLayerRef | null>(null);
@@ -172,7 +173,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   const firstNonce = useRef(true);
   useEffect(() => {
     if (firstNonce.current) { firstNonce.current = false; return; }
-    if (state.probe.nonce > 0 && focusesBoardSelection(selection, state.probe.origin)) command('center-selection');
+    if (state.probe.nonce > 0 && focusesBoardSelection(selection, state.probe.origin, netZoom && netVisible)) command('center-selection');
   }, [state.probe.nonce]);
   useEffect(() => {
     const id = selection.componentId;
@@ -340,7 +341,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   const unresolvedCount = useMemo(() => unresolvedNotes(board, state.notes).length, [board, state.notes]);
 
   const boardArea = board && <div className="wsp-board-area" data-floating={focusLayout && panels.right}>
-    <BoardPane api={api} side={side} onSide={setSide} netVisible={netVisible} onNetVisible={setNetVisible} measure={measure} onMeasure={setMeasure} viewCommand={viewCommand} command={command} initialCamera={boardCamera} onCameraRestore={onCameraRestore} onCameraChange={onCameraChange}
+    <BoardPane api={api} side={side} onSide={setSide} netVisible={netVisible} onNetVisible={setNetVisible} netZoom={netZoom} onNetZoom={setNetZoom} measure={measure} onMeasure={setMeasure} viewCommand={viewCommand} command={command} initialCamera={boardCamera} onCameraRestore={onCameraRestore} onCameraChange={onCameraChange}
       settings={settings} onSettings={update} layerVisibility={layerVisibility} highlightedLayer={highlightedLayer} theme={theme} focusLayout={focusLayout} searchRef={searchRef} recentSelections={recentSelections} hasNote={hasNote} onEditNote={() => editNote()} onSelectComponent={onSelectComponent} onSelectPin={onSelectPin} onSelectNet={onSelectNet} onLocate={onLocate} onSearchActivated={onSearchActivated} />
     {focusLayout && panels.right && <Probe id="inspector"><Inspector api={api} floating activeDocumentId={bookmarkDocument} onLocate={() => command('center-selection')} onEditNote={editNote} onShowSchematic={showSchematic} onShowNet={showNet} onLink={openLink} onOpenHit={openHit} onOpenPage={openPage} /></Probe>}
   </div>;

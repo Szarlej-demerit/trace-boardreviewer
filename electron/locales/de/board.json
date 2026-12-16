@@ -35,6 +35,7 @@
   "tool.fit": "Ganze Platine",
   "tool.rotate": "Um 90° drehen",
   "tool.netHighlight": "Netz hervorheben",
+  "tool.netZoom": "Auf Netz zoomen",
   "tool.measure": "Abstand messen",
   "tool.labels": "Beschriftungen",
   "inspector.aria": "Bauteildetails",

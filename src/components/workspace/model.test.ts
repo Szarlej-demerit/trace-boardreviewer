@@ -40,6 +40,10 @@ describe('board focus on selection', () => {
     expect(focusesBoardSelection({ componentId: null, pinId: null, net: 'GND' }, 'board')).toBe(false);
     expect(focusesBoardSelection({ componentId: null, pinId: null, net: null }, 'schematic')).toBe(false);
   });
+  it('only zooms to a net while the net zoom toggle is on, while component focus stays independent', () => {
+    expect(focusesBoardSelection({ componentId: null, pinId: null, net: 'GND' }, 'schematic', false)).toBe(false);
+    expect(focusesBoardSelection({ componentId: 'c1', pinId: 'p1', net: 'GND' }, 'schematic', false)).toBe(true);
+  });
 });
 
 describe('side panels in a narrow window (W-win-viewers-02)', () => {

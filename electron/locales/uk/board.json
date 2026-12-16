@@ -35,6 +35,7 @@
   "tool.fit": "Показати всю плату",
   "tool.rotate": "Повернути на 90°",
   "tool.netHighlight": "Підсвітити ланцюг",
+  "tool.netZoom": "????????? ?? ???????",
   "tool.measure": "Виміряти відстань",
   "tool.labels": "Підписи",
   "inspector.aria": "Відомості про компонент",
