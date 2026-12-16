@@ -10,6 +10,7 @@ import { strokeMeasurementLine } from './board-measure-line';
 import { boundsCover, PAD_REGION_SLACK, PAD_VIEW_MARGIN_PX, PadBatchCache, planPadLayers, samePadPlan } from './board-pad-layers';
 import type { PadLayers } from './board-pad-layers';
 import { BOARD_PALETTES, copperLayerColor } from './board-palette';
+import { componentVisible } from './board-hit-test';
 import type { BoardPalette } from './board-palette';
 import { LAYER_ORDER } from './board-renderer';
 import type { BoardLayer, BoardRenderer, BoardRenderState, CanvasSize, RenderStats, RenderSurface, RendererStatus } from './board-renderer';
@@ -194,14 +195,6 @@ function drawOutline(f: Frame2D): void {
   ctx.stroke(path);
 }
 
-const componentVisible = (side: BoardSide | string, visibility: BoardLayerVisibility | undefined, viewSide: ViewSide): boolean => {
-  if (!visibility) return true;
-  if (viewSide === 'top') return visibility.components.top;
-  if (viewSide === 'bottom') return visibility.components.bottom;
-  if (side === 'top') return visibility.components.top;
-  if (side === 'bottom') return visibility.components.bottom;
-  return visibility.components.top || visibility.components.bottom;
-};
 /** Top/Bottom views show only that side's silkscreen; All shows every enabled silkscreen layer. */
 function effectiveSilkVisibility(layers: readonly { id: string; side: 'top' | 'bottom' }[] | undefined, side: ViewSide, user: Readonly<Record<string, boolean>> | undefined): Readonly<Record<string, boolean>> | undefined {
   if (!layers?.length) return user;
@@ -508,7 +501,7 @@ function drawHover(f: Frame2D): void {
   const { ctx, view, state, palette, scene, dpr } = f;
   f.toBoardSpace();
   const part = state.hoverComponentId ? scene.partsById.get(state.hoverComponentId) : undefined;
-  if (!part || !onSide(part.component, f.pane.side) || state.measureMode || state.dragging || part.component.id === state.selectedComponentId) return;
+  if (!part || !onSide(part.component, f.pane.side) || !componentVisible(part.component.side, state.layerVisibility, f.pane.side) || state.measureMode || state.dragging || part.component.id === state.selectedComponentId) return;
   ctx.strokeStyle = f.selection.components.has(part.component.id) ? palette.cyan : palette.hoverLine;
   ctx.lineWidth = 1.4 / view.scale;
   ctx.save(); ctx.shadowColor = palette.hoverGlow; ctx.shadowBlur = 9 * dpr;
@@ -520,7 +513,7 @@ function drawSelectionMarkers(f: Frame2D): void {
   f.toBoardSpace();
   const side = f.pane.side;
   const selectedComponent = state.selectedComponentId ? scene.componentsById.get(state.selectedComponentId) : undefined;
-  if (selectedComponent && onSide(selectedComponent, side)) {
+  if (selectedComponent && onSide(selectedComponent, side) && componentVisible(selectedComponent.side, state.layerVisibility, side)) {
     const progress = state.selectionPulse;
     const marker = expandBounds(selectedComponent.bounds, (4 + (1 - progress) * 5) / view.scale);
     ctx.strokeStyle = palette.amber; ctx.lineWidth = 2 / view.scale;
@@ -530,7 +523,7 @@ function drawSelectionMarkers(f: Frame2D): void {
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
   const selectedPin = state.selectedPinId ? scene.pinsById.get(state.selectedPinId) : undefined;
-  if (selectedPin && onSide(selectedPin, side)) {
+  if (selectedPin && onSide(selectedPin, side) && componentVisible(selectedPin.side, state.layerVisibility, side)) {
     const linked = !!state.selectedNet && selectedPin.net === state.selectedNet;
     const markerPixels = linked ? 2.2 : selectedPin.componentId === state.selectedComponentId ? 1.8 : 1;
     const radius = Math.max(selectedPin.radius, markerPixels / view.scale);

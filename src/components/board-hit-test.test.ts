@@ -91,6 +91,41 @@ describe('B17 component hit uses the real outline, not its bounding rectangle', 
   });
 });
 
+describe('layer visibility in the All view', () => {
+  const view = viewOf('top', 0);
+  const box = [{ x: 40, y: 20 }, { x: 60, y: 20 }, { x: 60, y: 40 }, { x: 40, y: 40 }];
+  const visibility = (top: boolean, bottom: boolean) => ({ components: { top, bottom }, copper: {}, silkscreen: {} });
+  const hit = (indices: ReturnType<typeof indicesOf>, point: Point2, layerVisibility: ReturnType<typeof visibility>) =>
+    hitTestBoard(indices, boardToScreen(point, view, WIDTH, HEIGHT), view, WIDTH, HEIGHT, { selectedComponentId: null, viewSide: 'all', layerVisibility });
+
+  it('does not hit a top component or its pad when Components (Top) is switched off', () => {
+    const top = component('U1', box, 'top');
+    const pin = pad('P-top', 'U1', 50, 30, 'top');
+    const indices = indicesOf([top], [pin]);
+    expect(hit(indices, { x: 50, y: 30 }, visibility(false, true))).toBeNull();
+    expect(hit(indices, { x: 45, y: 25 }, visibility(false, true))).toBeNull();
+    expect(hit(indices, { x: 50, y: 30 }, visibility(true, true))?.pin?.id).toBe('P-top');
+    expect(hit(indices, { x: 45, y: 25 }, visibility(true, true))?.component.id).toBe('U1');
+  });
+
+  it('does not hit a bottom component when Components (Bottom) is switched off, and picks the visible side beneath', () => {
+    const top = component('U1', box, 'top');
+    const bottom = component('U2', box, 'bottom');
+    const indices = indicesOf([top, bottom], []);
+    expect(hit(indices, { x: 50, y: 30 }, visibility(false, true))?.component.id).toBe('U2');
+    expect(hit(indices, { x: 50, y: 30 }, visibility(true, false))?.component.id).toBe('U1');
+    expect(hit(indices, { x: 50, y: 30 }, visibility(false, false))).toBeNull();
+  });
+
+  it('does not hit a through-hole pad whose component layer is switched off, even when the other component layer is on', () => {
+    const top = component('U1', box, 'top');
+    const through = pad('P-through', 'U1', 50, 30, 'both');
+    const indices = indicesOf([top], [through]);
+    expect(hit(indices, { x: 50, y: 30 }, visibility(false, true))).toBeNull();
+    expect(hit(indices, { x: 50, y: 30 }, visibility(true, false))?.pin?.id).toBe('P-through');
+  });
+});
+
 describe('B23 a pad containing the pointer wins over a nearer-centred small pad', () => {
   const local = (centre: Point2, rotationDeg: number, offset: Point2): Point2 => {
     const a = rotationDeg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);

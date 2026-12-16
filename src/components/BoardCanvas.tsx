@@ -347,6 +347,8 @@ function BoardCanvas(props: BoardCanvasProps) {
   }, [props.measureMode, requestOverlay, reportStatus]);
 
   useEffect(() => { requestDraw(); }, [props.showLabels, props.showConnections, props.layerVisibility, props.theme, props.motion, props.layers, requestDraw]);
+  // Switching a component layer off drops a hover that belonged to it at once instead of leaving its overlay on screen.
+  useEffect(() => { clearHover(); }, [props.layerVisibility, clearHover]);
   // A language change only needs the localized measurement label repainted: overlay only, no camera or base redraw.
   useEffect(() => { requestOverlay(); }, [props.language, requestOverlay]);
 
@@ -477,7 +479,7 @@ function BoardCanvas(props: BoardCanvasProps) {
     const target = hitTestBoard(
       { pins: side.pins, components: side.components, componentsById: scene.componentsById },
       { x: screen.x - pane.rect.x, y: screen.y - pane.rect.y }, pane.view, pane.rect.width, pane.rect.height,
-      { selectedComponentId: props.selectedComponentId, pinTolerance },
+      { selectedComponentId: props.selectedComponentId, pinTolerance, layerVisibility: propsRef.current.layerVisibility, viewSide: pane.side },
     );
     return target ? { ...target, screen } : null;
   };

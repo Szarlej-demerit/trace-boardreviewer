@@ -1,6 +1,6 @@
 import { containsPoint, distance, expandBounds, padHitDistance, pointInPolygon, pointToSegmentDistance, screenToBoard } from '../lib/geometry';
 import type { Bounds2, Point2, ViewTransform } from '../lib/geometry';
-import type { BoardComponent, BoardPin } from '../lib/types';
+import type { BoardComponent, BoardLayerVisibility, BoardPin, BoardSide, ViewSide } from '../lib/types';
 
 /** A broad-phase lookup; BoardCanvas passes its `SpatialIndex`es, tests may pass plain arrays wrapped in `{ query }`. */
 export interface HitSource<T> { query(bounds: Bounds2): T[] }
@@ -14,6 +14,20 @@ export interface HitOptions {
   selectedComponentId: string | null;
   /** Screen-pixel tolerance around a pad (default 5.5). */
   pinTolerance?: number;
+  /** Component layer visibility toggles; absent means every layer is visible. */
+  layerVisibility?: BoardLayerVisibility;
+  /** Current view: in 'all', each component/pad follows its own top/bottom layer toggle. */
+  viewSide?: ViewSide;
+}
+
+/** A part or pad is drawn when its component layer is switched on for the current view; All checks the item's own side. */
+export function componentVisible(side: BoardSide | string, visibility: BoardLayerVisibility | undefined, viewSide: ViewSide): boolean {
+  if (!visibility) return true;
+  if (viewSide === 'top') return visibility.components.top;
+  if (viewSide === 'bottom') return visibility.components.bottom;
+  if (side === 'top') return visibility.components.top;
+  if (side === 'bottom') return visibility.components.bottom;
+  return visibility.components.top || visibility.components.bottom;
 }
 
 /** Pads of other components are only pickable from this zoom on (CSS px per mm); below it only the selected component's pads are. */
@@ -77,11 +91,17 @@ export function hitTestBoard(indices: HitIndices, screen: Point2, view: ViewTran
   const point = screenToBoard(screen, view, width, height);
   const radius = (options.pinTolerance ?? DEFAULT_PIN_TOLERANCE_PX) / view.scale;
   const query = expandBounds({ minX: point.x, minY: point.y, maxX: point.x, maxY: point.y }, radius);
-  const pin = pickPad(indices.pins.query(query), point, view.scale, options.selectedComponentId, options.pinTolerance);
+  const viewSide = options.viewSide ?? 'all';
+  const shown = (side: BoardSide | string): boolean => componentVisible(side, options.layerVisibility, viewSide);
+  const pins = options.layerVisibility
+    ? indices.pins.query(query).filter(pin => shown(pin.side) && (!indices.componentsById.has(pin.componentId) || shown(indices.componentsById.get(pin.componentId)!.side)))
+    : indices.pins.query(query);
+  const pin = pickPad(pins, point, view.scale, options.selectedComponentId, options.pinTolerance);
   if (pin) {
     const component = indices.componentsById.get(pin.componentId);
     if (component) return { component, pin };
   }
-  const component = pickComponent(indices.components.query(query), point, view.scale);
+  const components = options.layerVisibility ? indices.components.query(query).filter(component => shown(component.side)) : indices.components.query(query);
+  const component = pickComponent(components, point, view.scale);
   return component ? { component } : null;
 }

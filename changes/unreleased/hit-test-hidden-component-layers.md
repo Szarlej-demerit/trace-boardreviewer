@@ -1,0 +1,1 @@
+- In the All view, components and pads on a switched-off component layer are no longer hovered or selected, and switching a layer off clears a hover overlay left on that layer.
