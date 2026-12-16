@@ -1,6 +1,6 @@
 {
   "name": "trace-boardviewer",
-  "version": "1.3.3_dev3",
+  "version": "1.3.3_dev3.1",
   "private": true,
   "type": "module",
   "description": "Free, offline boardviewer and repair workspace for boards, schematics and PDFs",
