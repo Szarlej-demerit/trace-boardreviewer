@@ -1,0 +1,1 @@
+- ODB++ copper features now keep the net named for their FID in `eda/data`, so Highlight net mode also draws the selected net's tracks, arcs, pads and copper pours in the highlight colour over the dimmed copper.

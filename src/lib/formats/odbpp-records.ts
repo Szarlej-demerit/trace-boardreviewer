@@ -286,6 +286,8 @@ export interface EdaData {
    * of the feature records that follow it (0: none).
    */
   toeprintNets: Int32Array;
+  /** Copper layer name (as in LYR) -> feature index (FID number) -> net name. */
+  featureNets: Map<string, Map<number, string>>;
   packages: EdaPackage[];
   ignored: number;
 }
@@ -312,7 +314,7 @@ function headFields(line: string): string[] { const semi = line.indexOf(';'); re
 /** `layerKind` classifies LYR layer names for the FID masks; without it every FID counts as UNKNOWN. */
 export function parseEdaData(text: string, file: string, layerKind?: (name: string) => LayerKind | undefined): EdaData {
   const lines: Lines = new Lines(file), units = new UnitsTracker(lines), contour = new ContourBuilder(lines);
-  const netNames: string[] = [], packages: EdaPackage[] = [], layers: string[] = [], layerBits: number[] = [];
+  const netNames: string[] = [], packages: EdaPackage[] = [], layers: string[] = [], layerBits: number[] = [], featureNets = new Map<string, Map<number, string>>();
   let toeprintNets = new Int32Array(5 * 1024), toeprintFill = 0, ignored = 0, source: string | undefined, packagePins = 0;
   /** Position of the FID mask of the SNT TOP record that FID records currently follow (-1: none). */
   let maskAt = -1;
@@ -373,9 +375,18 @@ export function parseEdaData(text: string, file: string, layerKind?: (name: stri
         return;
       }
       case 'FID': {
+        // FID <type> <lyr_num> <f_num>: for copper features the feature number is the 0-based record index in the layer file.
+        const parts = fields(line), layer = parts[2] !== undefined && /^\d{1,6}$/.test(parts[2]) ? Number(parts[2]) : -1;
+        const type = (parts[1] ?? '').toUpperCase();
+        const feature = parts[3] !== undefined && /^\d{1,9}$/.test(parts[3]) ? Number(parts[3]) : -1;
+        const net = netNames.length ? netNames[netNames.length - 1] : '';
+        if (inNet && type === 'C' && layer >= 0 && layer < layers.length && feature >= 0 && net && net.toUpperCase() !== '$NONE$') {
+          let map = featureNets.get(layers[layer]);
+          if (!map) featureNets.set(layers[layer], map = new Map());
+          if (map.size < RECORD_LIMITS.shapePoints) map.set(feature, net);
+        }
         if (maskAt < 0) return; // features of via, trace and plane subnets and of feature groups
         // FID <type> <lyr_num> <f_num>: only the layer matters (some writers mark mask and paste features as copper, C).
-        const parts = fields(line), layer = parts[2] !== undefined && /^\d{1,6}$/.test(parts[2]) ? Number(parts[2]) : -1;
         toeprintNets[maskAt] |= layer >= 0 && layer < layerBits.length ? layerBits[layer] : FID.UNKNOWN;
         return;
       }
@@ -414,7 +425,7 @@ export function parseEdaData(text: string, file: string, layerKind?: (name: stri
       case 'RC': case 'CR': case 'SQ': owner(no).push(outlineRecord(lines, no, fields(line), record)); return;
       case 'CT': owner(no); polygons = []; contourLine = no; return;
       case 'OB': case 'OS': case 'OC': case 'OE': case 'CE': return lines.fail(no, `${record} appears outside a contour (CT).`);
-      case 'FGR': maskAt = -1; return;
+      case 'FGR': maskAt = -1; inNet = false; return;
       case 'PRP': if (property(line).open) continuation = new Continuation(EDA_RECORDS, () => {}); return;
       default:
         if (record.startsWith('@') || record.startsWith('&')) return;
@@ -422,7 +433,7 @@ export function parseEdaData(text: string, file: string, layerKind?: (name: stri
     }
   });
   if (polygons) lines.fail(contourLine, 'a contour (CT) is not closed with CE.');
-  return { units: units.units, ...(source ? { source } : {}), netNames, layers, toeprintNets: toeprintNets.subarray(0, toeprintFill), packages, ignored };
+  return { units: units.units, ...(source ? { source } : {}), netNames, layers, toeprintNets: toeprintNets.subarray(0, toeprintFill), featureNets, packages, ignored };
 }
 
 // --- components ---

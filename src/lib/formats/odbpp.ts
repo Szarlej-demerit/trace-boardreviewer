@@ -742,6 +742,7 @@ function model(j: Job, step: string, steps: OdbppStepInfo[], data: StepData, can
   // Copper pads, lines, arcs, polygons and drilled holes of the outer copper and drill layers (odbpp-copper.ts). A copper or drill file of this step
   // that was not kept (over the layer-file limit) or is not text would leave partial copper, which would mislead: then none is read.
   const plan = copperPlan(j);
+  if (eda) plan.featureNets = eda.featureNets;
   const layerTail = (layer: string, kind: 'features' | 'tools') => `steps/${step}/layers/${layer}/${kind}`;
   const copperTails: string[] = [];
   for (const layer of plan.layers ?? []) copperTails.push(layerTail(layer.name, 'features'));

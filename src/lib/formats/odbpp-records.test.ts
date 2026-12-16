@@ -112,6 +112,13 @@ describe('eda/data', () => {
     expect(eda.packages[1].pins[0]).toMatchObject({ etype: 'U', mtype: 'U', outlines: [{ kind: 'square', half: 0.25 }] });
     const contour = eda.packages[1].outlines[0];
     expect(contour.kind === 'contour' && contour.polygons.map(polygon => [polygon.hole, polygon.points.length])).toEqual([[false, 4], [true, 3]]);
+    // Copper FIDs of every subnet (trace, via and plane) map their feature index to the net; $NONE$, non-copper types and feature groups do not.
+    expect(eda.featureNets.get('top')).toEqual(new Map([[1, 'GND'], [9, 'GND']]));
+    expect(eda.featureNets.get('gnd')).toEqual(new Map([[5, 'GND']]));
+    expect(eda.featureNets.get('bottom')).toEqual(new Map([[4, 'GND']]));
+    expect(eda.featureNets.get('smt')).toEqual(new Map([[1, 'GND']]));
+    expect(eda.featureNets.get('notinmatrix')).toEqual(new Map([[2, '/Sheet 1/A B']]));
+    expect(eda.featureNets.size).toBe(5);
     // Without a classifier every FID is unknown.
     expect(parseEdaData(EDA, 'eda/data').toeprintNets[4]).toBe(FID.UNKNOWN);
   });

@@ -202,6 +202,40 @@ describe('ODB++ copper and drill records', () => {
     expect(messagesOf(board).some(message => message.startsWith('Silkscreen read from 1 silkscreen layer(s): 1 line(s)'))).toBe(true);
   });
 
+  it('assigns nets from eda/data feature IDs to pads, tracks, arcs and surfaces, counting text records in the feature order', () => {
+    const top = [
+      'UNITS=MM', '$0 r300', '$1 rect600x800',
+      'P 10 10 0 P 0 0', // feature 0: $NONE$, no net
+      'T 1 1 0 P 0 0 0 0 label', // feature 1: text occupies a feature number
+      'L 0 0 5 0 0 P 0', // feature 2: GND
+      'A 0 0 1 0 0.5 0 0 P 0 Y', // feature 3: VCC
+      'S P 0', 'OB 0 0 I', 'OS 1 0', 'OS 1 1', 'OS 0 1', 'OE', 'SE', // feature 4: GND
+      'P 20 20 0 P 0 0', // feature 5: no FID
+    ].join('\n') + '\n';
+    const bottom = ['UNITS=MM', '$0 r300', 'P 5 5 0 P 0 0'].join('\n') + '\n';
+    const eda = [
+      'HDR test', 'UNITS=MM', 'LYR top gnd2 bottom smt smb spt spb',
+      'NET $NONE$', 'SNT TRC', 'FID C 0 0',
+      'NET GND', 'SNT TRC', 'FID C 0 2', 'SNT PLN', 'FID C 0 4',
+      'NET VCC', 'SNT TRC', 'FID C 0 3', 'SNT VIA', 'FID C 2 0',
+    ].join('\n') + '\n';
+    const board = readFiles({
+      ...writeJob(),
+      'steps/pcb/layers/top/features': top,
+      'steps/pcb/layers/bottom/features': bottom,
+      'steps/pcb/eda/data': eda,
+    });
+    const copper = board.copper!;
+    expect(copper.lines).toHaveLength(1);
+    expect(copper.lines[0].net).toBe('GND');
+    expect(copper.arcs[0].net).toBe('VCC');
+    expect(copper.polygons).toHaveLength(1);
+    expect(copper.polygons[0].net).toBe('GND');
+    const topPads = copper.pads.filter(pad => pad.layer === 'top');
+    expect(topPads.map(pad => pad.net)).toEqual([undefined, undefined]);
+    expect(copper.pads.find(pad => pad.layer === 'bottom')?.net).toBe('VCC');
+  });
+
   it('marks every hole unknown when the drill layer has no tools file', () => {
     const record = withCopper();
     delete record['steps/pcb/layers/drill/tools'];
