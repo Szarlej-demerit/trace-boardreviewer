@@ -18,6 +18,7 @@
   "layers.componentsBottom": "Alkatrészek (alsó)",
   "layers.copper": "Réz",
   "layers.silkscreen": "Selyemnyomtatás",
+  "layers.all": "Minden réteg",
   "canvas.region": "Nyák munkaterület",
   "canvas.sideSwitch": "Nyák oldala",
   "canvas.sideLabelTop": "FELSŐ OLDAL",

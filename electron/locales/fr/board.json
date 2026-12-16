@@ -18,6 +18,7 @@
   "layers.componentsBottom": "Composants (dessous)",
   "layers.copper": "Cuivre",
   "layers.silkscreen": "Sérigraphie",
+  "layers.all": "Tous les calques",
   "canvas.region": "Espace de travail de la carte",
   "canvas.sideSwitch": "Face de la carte",
   "canvas.sideLabelTop": "FACE SUPÉRIEURE",

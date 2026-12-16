@@ -1,0 +1,1 @@
+- The LAYERS panel has an "All layers" checkbox that shows the layers when checked and hides all layers when unchecked; when only some layers are visible it shows a gray mixed (indeterminate) state, and clicking it shows all layers again.

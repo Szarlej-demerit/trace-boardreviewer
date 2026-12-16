@@ -18,6 +18,7 @@
   "layers.componentsBottom": "Komponenty (dół)",
   "layers.copper": "Miedź",
   "layers.silkscreen": "Sitodruk",
+  "layers.all": "Wszystkie warstwy",
   "canvas.region": "Obszar roboczy płytki",
   "canvas.sideSwitch": "Strona płytki",
   "canvas.sideLabelTop": "STRONA GÓRNA",

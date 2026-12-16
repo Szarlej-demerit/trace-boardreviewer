@@ -18,6 +18,7 @@
   "layers.componentsBottom": "Súčiastky (spodok)",
   "layers.copper": "Meď",
   "layers.silkscreen": "Sitotlač",
+  "layers.all": "Všetky vrstvy",
   "canvas.region": "Pracovná plocha dosky",
   "canvas.sideSwitch": "Strana dosky",
   "canvas.sideLabelTop": "HORNÁ STRANA",

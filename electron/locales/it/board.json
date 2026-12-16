@@ -18,6 +18,7 @@
   "layers.componentsBottom": "Componenti (basso)",
   "layers.copper": "Rame",
   "layers.silkscreen": "Serigrafia",
+  "layers.all": "Tutti i livelli",
   "canvas.region": "Area di lavoro della scheda",
   "canvas.sideSwitch": "Lato della scheda",
   "canvas.sideLabelTop": "LATO SUPERIORE",

@@ -5,7 +5,7 @@ import type { WorkspaceApi } from '../../app/api';
 import { LANGUAGES, catalogs, createFormatters, createTranslator, renderMessage } from '../../lib/i18n';
 import type { Language } from '../../lib/i18n';
 import type { Board } from '../../lib/types';
-import { SearchPanel } from './SearchPanel';
+import { allLayersState, SearchPanel, visibilityWithAllLayers } from './SearchPanel';
 import { UiContext } from './ui-context';
 import type { UiContextValue } from './ui-context';
 
@@ -62,6 +62,13 @@ describe('the layer panel in the left sidebar', () => {
     expect(/data-testid="layer-copper-signal_1"[^>]*checked/.test(html)).toBe(true);
     expect(/data-testid="layer-copper-gnd2"[^>]*checked/.test(html)).toBe(false);
     expect(/data-testid="layer-silk-sst"[^>]*checked/.test(html)).toBe(false);
+    // Some layers are visible and some hidden: the "All layers" checkbox is unchecked, indeterminate and gray.
+    expect(decode(html)).toContain('All layers');
+    const allMixed = /<input[^>]*data-testid="layer-all-layers"[^>]*>/.exec(html)![0];
+    expect(allMixed).toContain('layer-all-toggle mixed');
+    expect(allMixed).toContain('aria-checked="mixed"');
+    expect(allMixed).not.toMatch(/\schecked=/);
+    expect(html).toMatch(/class="layer-all-row mixed"[^>]*data-testid="layer-all-row"/);
     // Checkboxes and layer names are separate controls: only the checkbox toggles visibility, the name button highlights.
     expect(html).not.toContain('<label class="layer-row"');
     expect(html).toContain('data-testid="layer-name-copper-signal_1"');
@@ -73,6 +80,41 @@ describe('the layer panel in the left sidebar', () => {
     }));
     expect(highlighted).toMatch(/class="layer-name active"[^>]*aria-pressed="true"[^>]*data-testid="layer-name-copper-signal_1"/);
     expect(highlighted).toMatch(/class="layer-name"[^>]*aria-pressed="false"[^>]*data-testid="layer-name-copper-gnd2"/);
+    const allOn = /<input[^>]*data-testid="layer-all-layers"[^>]*>/.exec(highlighted)![0];
+    expect(allOn).toContain('checked=""');
+    expect(allOn).toContain('aria-checked="true"');
+    expect(allOn).not.toContain('mixed');
+    expect(highlighted).not.toMatch(/class="layer-all-row mixed"/);
+
+    const allHidden = withUi('en', createElement(SearchPanel, {
+      api, side: 'top', allSides: false, onAllSides: () => {}, onRecents: () => {}, inputRef: { current: null }, onActivated: () => {},
+      layerVisibility: { components: { top: false, bottom: false }, copper: { signal_1: false, gnd2: false, signal_2: false }, silkscreen: { sst: false } }, onToggleLayer: () => {},
+    }));
+    const allOff = /<input[^>]*data-testid="layer-all-layers"[^>]*>/.exec(allHidden)![0];
+    expect(allOff).toContain('aria-checked="false"');
+    expect(allOff).not.toContain('mixed');
+    expect(allOff).not.toMatch(/\schecked=/);
+    expect(allHidden).not.toMatch(/class="layer-all-row mixed"/);
+  });
+
+  it('sets or clears every layer and reports whether all, none or only some are visible', () => {
+    const board: Board = {
+      ...EMPTY_BOARD,
+      copper: { pads: [], lines: [], arcs: [], polygons: [], holes: [], layers: [{ id: 'signal_1', name: 'signal_1', side: 'top', order: 0 }, { id: 'gnd2', name: 'gnd2', side: 'inner', order: 1 }] },
+      silk: { lines: [], arcs: [], polygons: [], layers: [{ id: 'sst', name: 'sst', side: 'top', order: 0 }] },
+    };
+    const allOn = visibilityWithAllLayers(board, true);
+    expect(allOn).toEqual({ components: { top: true, bottom: true }, copper: {}, silkscreen: {} });
+    expect(allLayersState(board, allOn)).toEqual({ allVisible: true, mixed: false });
+    const allOff = visibilityWithAllLayers(board, false);
+    expect(allOff).toEqual({
+      components: { top: false, bottom: false },
+      copper: { signal_1: false, gnd2: false },
+      silkscreen: { sst: false },
+    });
+    expect(allLayersState(board, allOff)).toEqual({ allVisible: false, mixed: false });
+    expect(allLayersState(board, { components: { top: true, bottom: true }, copper: { gnd2: false }, silkscreen: {} })).toEqual({ allVisible: false, mixed: true });
+    expect(allLayersState(board, { components: { top: true, bottom: false }, copper: {}, silkscreen: {} })).toEqual({ allVisible: false, mixed: true });
   });
 });
 

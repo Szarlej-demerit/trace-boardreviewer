@@ -18,6 +18,7 @@
   "layers.componentsBottom": "Компоненти (низ)",
   "layers.copper": "Мідь",
   "layers.silkscreen": "Шовкографія",
+  "layers.all": "Усі шари",
   "canvas.region": "Робоча область плати",
   "canvas.sideSwitch": "Сторона плати",
   "canvas.sideLabelTop": "ВЕРХНЯ СТОРОНА",

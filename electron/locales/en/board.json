@@ -18,6 +18,7 @@
   "layers.componentsBottom": "Components (Bottom)",
   "layers.copper": "Copper",
   "layers.silkscreen": "Silkscreen",
+  "layers.all": "All layers",
   "canvas.region": "Board workspace",
   "canvas.sideSwitch": "Board side",
   "canvas.sideLabelTop": "TOP SIDE",

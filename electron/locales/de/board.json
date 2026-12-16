@@ -18,6 +18,7 @@
   "layers.componentsBottom": "Bauteile (unten)",
   "layers.copper": "Kupfer",
   "layers.silkscreen": "Siebdruck",
+  "layers.all": "Alle Ebenen",
   "canvas.region": "Platinen-Arbeitsbereich",
   "canvas.sideSwitch": "Platinenseite",
   "canvas.sideLabelTop": "OBERSEITE",

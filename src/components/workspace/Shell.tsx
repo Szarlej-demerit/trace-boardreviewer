@@ -29,7 +29,7 @@ import { LoadingOverlay } from './LoadingOverlay';
 import { NoteDialog } from './NoteDialog';
 import { noteEditorKey } from './note-draft';
 import { UnresolvedNotesDialog } from './UnresolvedNotes';
-import { SearchPanel } from './SearchPanel';
+import { SearchPanel, visibilityWithAllLayers } from './SearchPanel';
 import type { LayerToggleKind } from './SearchPanel';
 import { SplitLayout } from './SplitLayout';
 import { StatusBar } from './StatusBar';
@@ -101,6 +101,9 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
   const highlightLayer = useCallback((kind: LayerToggleKind, id: string) => {
     setHighlightedLayer(previous => previous && previous.kind === kind && previous.id === id ? null : { kind, id });
   }, []);
+  const setAllLayers = useCallback((visible: boolean) => {
+    setLayerVisibility(visibilityWithAllLayers(board, visible));
+  }, [board]);
   const [viewCommand, setViewCommand] = useState<(ViewCommand & { automatic?: boolean }) | null>(null);
   const [modal, setModal] = useState<ModalName>(null);
   const [noteTarget, setNoteTarget] = useState<NoteSubject | null>(null);
@@ -374,7 +377,7 @@ export default function Shell({ api }: { api: WorkspaceApi }) {
       <ConfigNotice t={t} />
       {board ? <>
         <div className="workspace" data-left={!focusLayout && panels.left ? 'open' : 'closed'} data-right={!focusLayout && panels.right ? 'open' : 'closed'} data-split={split.enabled} data-tab={activeTab}>
-          {!focusLayout && panels.left && <Probe id="left"><SearchPanel api={api} side={side} allSides={allSides} onAllSides={setAllSides} onRecents={() => setModal('recents')} layerVisibility={layerVisibility} onToggleLayer={toggleLayer} highlightedLayer={highlightedLayer} onHighlightLayer={highlightLayer} inputRef={searchRef} onActivated={onSearchActivated} /></Probe>}
+          {!focusLayout && panels.left && <Probe id="left"><SearchPanel api={api} side={side} allSides={allSides} onAllSides={setAllSides} onRecents={() => setModal('recents')} layerVisibility={layerVisibility} onToggleLayer={toggleLayer} onAllLayers={setAllLayers} highlightedLayer={highlightedLayer} onHighlightLayer={highlightLayer} inputRef={searchRef} onActivated={onSearchActivated} /></Probe>}
           <div ref={mainRef} className="wsp-main" role="tabpanel" id="wsp-tabpanel" aria-labelledby={`wsp-tab-${activeTab}`} aria-label={t('workspace.mainPanel')} data-testid="main-panel">{content}</div>
           {!focusLayout && panels.right && <Probe id="inspector"><Inspector api={api} floating={false} activeDocumentId={bookmarkDocument} onLocate={() => command('center-selection')} onEditNote={editNote} onShowSchematic={showSchematic} onShowNet={showNet} onLink={openLink} onOpenHit={openHit} onOpenPage={openPage} /></Probe>}
         </div>
